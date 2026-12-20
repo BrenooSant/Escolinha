@@ -1,7 +1,7 @@
 /* CRM de leads. O funil tem de andar sozinho quando a ficha chega e
    quando ela é decidida, sem duplicar ninguém — e é só do gestor. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { apagarEscolinha, clienteAnonimo, configurado, entrar, idDoUsuario, novaEscolinha } from './ajuda.js';
+import { EH_LOCAL, apagarEscolinha, clienteAnonimo, configurado, entrar, idDoUsuario, novaEscolinha } from './ajuda.js';
 
 describe.skipIf(!configurado)('CRM de leads', () => {
   let gestor, professor, idProfessor, anon, esc, codigo;
@@ -105,7 +105,7 @@ describe.skipIf(!configurado)('CRM de leads', () => {
       expect(await lead({ aluno_nome: 'Robo Lead' })).toEqual([]);
     });
 
-    it('o mesmo aparelho para no 6º pedido da hora', async () => {
+    it.skipIf(!EH_LOCAL)('o mesmo aparelho para no 6º pedido da hora', async () => {
       const aparelho = clienteAnonimo({ 'cf-connecting-ip': '203.0.113.20' });
       const pedir = (i) => aparelho.rpc('registrar_interesse', {
         p_codigo: codigo, p_dados: { aluno_nome: `Lead Limite ${i}`, telefone: `62 98100-00${String(i).padStart(2, '0')}` },

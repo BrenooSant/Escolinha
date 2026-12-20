@@ -2,7 +2,7 @@
    O que ela devolve, o que ela aceita, e onde o visitante pode gravar. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  apagarEscolinha, clienteAnonimo, configurado, entrar, novaEscolinha, novoAluno, pngMinimo,
+  EH_LOCAL, apagarEscolinha, clienteAnonimo, configurado, entrar, novaEscolinha, novoAluno, pngMinimo,
 } from './ajuda.js';
 
 describe.skipIf(!configurado)('link público de matrícula', () => {
@@ -232,7 +232,7 @@ describe.skipIf(!configurado)('link público de matrícula', () => {
     expect(alunos.map((a) => a.nome)).not.toContain('Não Vai Entrar');
   });
 
-  it('o mesmo aparelho para na 11ª ficha da hora; outro aparelho passa', async () => {
+  it.skipIf(!EH_LOCAL)('o mesmo aparelho para na 11ª ficha da hora; outro aparelho passa', async () => {
     const aparelho = clienteAnonimo({ 'cf-connecting-ip': '203.0.113.7' });
     const outro = clienteAnonimo({ 'cf-connecting-ip': '203.0.113.8' });
     const enviar = (cliente, i) => cliente.rpc('enviar_pre_matricula', {
