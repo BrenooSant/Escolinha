@@ -65,9 +65,12 @@ const CONTAS = {
 };
 const SENHA = pega('TESTE_SENHA') ?? 'escolinha-teste-2026';
 
-export function clienteAnonimo() {
+/* `cabecalhos` serve para simular visitantes diferentes: localmente
+   nada sobrescreve `cf-connecting-ip`, que na nuvem vem da Cloudflare. */
+export function clienteAnonimo(cabecalhos) {
   return createClient(URL_SUPABASE, ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
+    ...(cabecalhos ? { global: { headers: cabecalhos } } : {}),
   });
 }
 

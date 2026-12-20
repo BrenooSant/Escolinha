@@ -38,6 +38,7 @@ export default function Interesse() {
         telefone,
         turma_id: f.get('turma_id') || null,
         observacoes: f.get('observacoes'),
+        site: f.get('site'), // campo-isca: só robô preenche
       });
       setPronto(true);
       window.scrollTo(0, 0);
@@ -82,7 +83,14 @@ export default function Interesse() {
 
   return (
     <Moldura titulo={escolinha.nome} sub={escolinha.cidade} rotulo="Aula experimental">
-      <form onSubmit={enviar} className="grid grid-cols-1 gap-3.5 p-5 sm:grid-cols-2">
+      <form onSubmit={enviar} className="relative grid grid-cols-1 gap-3.5 p-5 sm:grid-cols-2">
+        <input
+          name="site"
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          className="absolute -left-[9999px] size-px opacity-0"
+        />
         <p className="col-span-full text-[13px] text-ink3">
           Quer conhecer a escolinha? Deixe o contato e a gente chama você para marcar uma aula
           experimental.

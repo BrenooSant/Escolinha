@@ -27,19 +27,17 @@ export async function url(caminho, segundos = 3600) {
   return data.signedUrl;
 }
 
-/* Foto enviada pelo responsável na matrícula, sem login. A política do
-   Storage só deixa gravar em `pre/<escolinha>/`, e só gravar: quem lê
-   depois é o professor daquela escolinha. */
-export async function enviarNaMatricula(escolinhaId, arquivo) {
-  const ext = (arquivo.name.split('.').pop() || 'jpg').toLowerCase();
-  const aleatorio = crypto.randomUUID();
-  const caminho = `pre/${escolinhaId}/${aleatorio}.${ext}`;
+/* Foto enviada pelo responsável na matrícula, sem login. O caminho não
+   é escolhido aqui: a ficha reserva um (`pre/<escolinha>/<ficha>.<ext>`)
+   e o Storage só aceita esse, uma vez, logo depois do envio. */
+export const extensaoDaFoto = (arquivo) =>
+  ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' })[arquivo?.type] ?? null;
 
+export async function enviarNaMatricula(caminho, arquivo) {
   const { error } = await supabase.storage
     .from(BUCKET)
     .upload(caminho, arquivo, { contentType: arquivo.type });
   if (error) throw new Error(error.message);
-
   return caminho;
 }
 

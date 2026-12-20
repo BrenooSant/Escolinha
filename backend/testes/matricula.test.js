@@ -66,10 +66,10 @@ describe.skipIf(!configurado)('link público de matrícula', () => {
     await sb.from('escolinhas').update({ matriculas_abertas: true }).eq('id', esc.id);
   });
 
-  it('o responsável grava a foto em pre/<escolinha>/, e só lá', async () => {
-    caminhoFoto = `pre/${esc.id}/${crypto.randomUUID()}.png`;
-    const ok = await anon.storage.from('fotos').upload(caminhoFoto, pngMinimo(), { contentType: 'image/png' });
-    expect(ok.error).toBeNull();
+  it('sem ficha, o visitante não grava foto em lugar nenhum', async () => {
+    const inventado = await anon.storage
+      .from('fotos').upload(`pre/${esc.id}/${crypto.randomUUID()}.png`, pngMinimo(), { contentType: 'image/png' });
+    expect(inventado.error).toBeTruthy();
 
     const foraDePre = await anon.storage.from('fotos').upload(`${esc.id}/direto.png`, pngMinimo());
     expect(foraDePre.error).toBeTruthy();
@@ -78,17 +78,27 @@ describe.skipIf(!configurado)('link público de matrícula', () => {
     expect(pastaTorta.error).toBeTruthy();
   });
 
-  it('o responsável envia mas não lê o que mandou', async () => {
-    const { data } = await anon.storage.from('fotos').list(`pre/${esc.id}`);
-    expect(data ?? []).toEqual([]);
-  });
-
-  it('a ficha é aceita e devolve um protocolo', async () => {
+  it('a ficha é aceita, devolve um protocolo e reserva o caminho da foto', async () => {
     const { data } = await anon.rpc('enviar_pre_matricula', {
-      p_codigo: codigo, p_dados: ficha({ foto_path: caminhoFoto }),
+      p_codigo: codigo, p_dados: ficha({ foto_ext: 'png' }),
     });
     expect(data.ok).toBe(true);
     expect(data.protocolo).toMatch(/^[0-9A-F]{6}$/);
+    expect(data.foto_path).toMatch(new RegExp(`^pre/${esc.id}/[0-9a-f-]{36}\\.png$`));
+    caminhoFoto = data.foto_path;
+  });
+
+  it('a foto sobe no caminho reservado — uma vez só', async () => {
+    const ok = await anon.storage.from('fotos').upload(caminhoFoto, pngMinimo(), { contentType: 'image/png' });
+    expect(ok.error).toBeNull();
+
+    const deNovo = await anon.storage.from('fotos').upload(caminhoFoto, pngMinimo(), { contentType: 'image/png' });
+    expect(deNovo.error).toBeTruthy();
+  });
+
+  it('o responsável envia mas não lê o que mandou', async () => {
+    const { data } = await anon.storage.from('fotos').list(`pre/${esc.id}`);
+    expect(data ?? []).toEqual([]);
   });
 
   it('a mesma ficha enviada de novo é barrada', async () => {
@@ -110,8 +120,8 @@ describe.skipIf(!configurado)('link público de matrícula', () => {
     expect(error).toBeTruthy();
   });
 
-  it('recusa foto apontando para a pasta de outra escolinha', async () => {
-    const { error } = await anon.rpc('enviar_pre_matricula', {
+  it('ignora caminho de foto inventado pelo visitante', async () => {
+    const { data } = await anon.rpc('enviar_pre_matricula', {
       p_codigo: codigo,
       p_dados: ficha({
         aluno_nome: 'Foto Alheia',
@@ -119,7 +129,44 @@ describe.skipIf(!configurado)('link público de matrícula', () => {
         foto_path: 'pre/00000000-0000-0000-0000-000000000000/x.png',
       }),
     });
-    expect(error).toBeTruthy();
+    expect(data.foto_path).toBeNull();
+    const { data: guardada } = await sb
+      .from('pre_matriculas').select('foto_path').eq('escolinha_id', esc.id).eq('aluno_nome', 'Foto Alheia').single();
+    expect(guardada.foto_path).toBeNull();
+    await sb.from('pre_matriculas').delete().eq('escolinha_id', esc.id).eq('aluno_nome', 'Foto Alheia');
+  });
+
+  it('recusa foto que não é imagem', async () => {
+    const { error } = await anon.rpc('enviar_pre_matricula', {
+      p_codigo: codigo,
+      p_dados: ficha({ aluno_nome: 'Arquivo Estranho', resp_telefone: '(62) 93333-5555', foto_ext: 'exe' }),
+    });
+    expect(error?.message ?? '').toMatch(/JPG, PNG ou WEBP/);
+  });
+
+  it('a reserva da foto vence em 30 minutos', async () => {
+    const { data } = await anon.rpc('enviar_pre_matricula', {
+      p_codigo: codigo,
+      p_dados: ficha({ aluno_nome: 'Foto Atrasada', resp_telefone: '(62) 93333-6666', foto_ext: 'jpg' }),
+    });
+    await sb.from('pre_matriculas')
+      .update({ enviada_em: new Date(Date.now() - 31 * 60e3).toISOString() })
+      .eq('escolinha_id', esc.id).eq('aluno_nome', 'Foto Atrasada');
+
+    const tarde = await anon.storage.from('fotos').upload(data.foto_path, pngMinimo(), { contentType: 'image/jpeg' });
+    expect(tarde.error).toBeTruthy();
+    await sb.from('pre_matriculas').delete().eq('escolinha_id', esc.id).eq('aluno_nome', 'Foto Atrasada');
+  });
+
+  it('o campo-isca finge que deu certo e não grava nada', async () => {
+    const { data } = await anon.rpc('enviar_pre_matricula', {
+      p_codigo: codigo,
+      p_dados: ficha({ aluno_nome: 'Robo Preenchedor', resp_telefone: '(62) 93333-7777', site: 'http://spam' }),
+    });
+    expect(data.ok).toBe(true);
+    const { data: linhas } = await sb
+      .from('pre_matriculas').select('id').eq('escolinha_id', esc.id).eq('aluno_nome', 'Robo Preenchedor');
+    expect(linhas).toEqual([]);
   });
 
   it('a ficha não vira aluno sozinha', async () => {
@@ -183,6 +230,25 @@ describe.skipIf(!configurado)('link público de matrícula', () => {
 
     const { data: alunos } = await sb.from('vw_alunos').select('nome').eq('escolinha_id', esc.id);
     expect(alunos.map((a) => a.nome)).not.toContain('Não Vai Entrar');
+  });
+
+  it('o mesmo aparelho para na 11ª ficha da hora; outro aparelho passa', async () => {
+    const aparelho = clienteAnonimo({ 'cf-connecting-ip': '203.0.113.7' });
+    const outro = clienteAnonimo({ 'cf-connecting-ip': '203.0.113.8' });
+    const enviar = (cliente, i) => cliente.rpc('enviar_pre_matricula', {
+      p_codigo: codigo,
+      p_dados: ficha({ aluno_nome: `Atleta Limite ${i}`, resp_telefone: `(62) 97000-00${String(i).padStart(2, '0')}` }),
+    });
+
+    for (let i = 1; i <= 10; i++) {
+      const { error } = await enviar(aparelho, i);
+      expect(error, `ficha ${i}`).toBeNull();
+    }
+    const { error: barrada } = await enviar(aparelho, 11);
+    expect(barrada?.message ?? '').toMatch(/deste aparelho/i);
+
+    const { error: liberada } = await enviar(outro, 12);
+    expect(liberada).toBeNull();
   });
 
   it('trocar o código invalida o link antigo', async () => {

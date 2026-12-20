@@ -97,6 +97,24 @@ describe.skipIf(!configurado)('CRM de leads', () => {
       expect((await notas(todos[0].id)).at(-1).texto).toMatch(/de novo.*só à tarde/);
     });
 
+    it('o campo-isca finge que deu certo e não cria lead', async () => {
+      const { data } = await anon.rpc('registrar_interesse', {
+        p_codigo: codigo, p_dados: { aluno_nome: 'Robo Lead', telefone: '62 98000-0001', site: 'http://spam' },
+      });
+      expect(data.ok).toBe(true);
+      expect(await lead({ aluno_nome: 'Robo Lead' })).toEqual([]);
+    });
+
+    it('o mesmo aparelho para no 6º pedido da hora', async () => {
+      const aparelho = clienteAnonimo({ 'cf-connecting-ip': '203.0.113.20' });
+      const pedir = (i) => aparelho.rpc('registrar_interesse', {
+        p_codigo: codigo, p_dados: { aluno_nome: `Lead Limite ${i}`, telefone: `62 98100-00${String(i).padStart(2, '0')}` },
+      });
+      for (let i = 1; i <= 5; i++) expect((await pedir(i)).error, `pedido ${i}`).toBeNull();
+      expect((await pedir(6)).error?.message ?? '').toMatch(/deste aparelho/i);
+      await gestor.from('leads').delete().eq('escolinha_id', esc.id).like('aluno_nome', 'Lead Limite %');
+    });
+
     it('telefone curto é recusado', async () => {
       const { error } = await anon.rpc('registrar_interesse', {
         p_codigo: codigo, p_dados: { aluno_nome: 'X Y', telefone: '1234' },

@@ -258,6 +258,42 @@ describe.skipIf(!rodar)('pagamento pelo Asaas', () => {
       expect(l).toEqual([]);
     });
 
+    /* O token diz de qual escolinha é o evento; até aqui a baixa
+       procurava a cobrança pelo id do Asaas no banco inteiro. */
+    describe('um token não alcança a escolinha de outro', () => {
+      let intrusa, tokenIntrusa;
+
+      beforeAll(async () => {
+        intrusa = await novaEscolinha(gestor, 'asaas-intrusa');
+        const r = await chamar('asaas-conectar', { escolinha_id: intrusa.id, api_key: CHAVE }, {
+          Authorization: `Bearer ${jwt}`,
+        });
+        if (r.status !== 200) throw new Error('conectar a intrusa: ' + r.status);
+        tokenIntrusa = (await gestor.from('asaas_conta').select('webhook_token').eq('escolinha_id', intrusa.id).single())
+          .data.webhook_token;
+      });
+
+      afterAll(async () => { await apagarEscolinha(gestor, intrusa?.id); });
+
+      it('pagamento forjado com o token de outra escolinha não dá baixa', async () => {
+        const r = await evento('PAYMENT_RECEIVED', { id: 'evt_forjado' }, { 'asaas-access-token': tokenIntrusa });
+        expect(r.status).toBe(200);
+        expect((await r.json()).mensalidade).toBeNull();
+
+        const { data: m } = await gestor.from('mensalidades').select('status').eq('id', mensalidade.id).single();
+        expect(m.status).toBe('aberta');
+      });
+
+      it('o id de evento usado por outra escolinha não engole o evento de verdade', async () => {
+        await evento('PAYMENT_RECEIVED', { id: 'evt_compartilhado' }, { 'asaas-access-token': tokenIntrusa });
+        const r = await evento('PAYMENT_RECEIVED', { id: 'evt_compartilhado' });
+        expect((await r.json()).repetido).toBeUndefined();
+
+        const { data: m } = await gestor.from('mensalidades').select('status').eq('id', mensalidade.id).single();
+        expect(m.status).toBe('paga');
+      });
+    });
+
     it('o gestor vê o evento chegando, mas não o conteúdo cru', async () => {
       const { data: conta } = await gestor.from('asaas_conta').select('ultimo_evento_em').eq('escolinha_id', esc.id).single();
       expect(conta.ultimo_evento_em).toBeTruthy();
