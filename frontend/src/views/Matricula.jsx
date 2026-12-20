@@ -17,7 +17,7 @@ export default function Matricula() {
   const [erro, setErro] = useState(null);
   const [pronto, setPronto] = useState(null);
   const [telefone, setTelefone] = useState('');
-  const [foto, setFoto] = useState(null);        // { caminho, previa }
+  const [foto, setFoto] = useState(null);        // { arquivo, previa }
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const campoFoto = useRef(null);
   const [cpf, setCpf] = useState('');
@@ -38,8 +38,20 @@ export default function Matricula() {
     setEnviando(true);
     try {
       const r = await enviarFicha(codigo, dados);
+      // a ficha reservou o caminho da foto; só agora o Storage aceita
+      let fotoFalhou = false;
+      if (r?.foto_path && foto) {
+        setEnviandoFoto(true);
+        try {
+          await apiFotos.enviarNaMatricula(r.foto_path, foto.arquivo);
+        } catch {
+          fotoFalhou = true;
+        } finally {
+          setEnviandoFoto(false);
+        }
+      }
       setContrato(null);
-      setPronto(r);
+      setPronto({ ...r, fotoFalhou });
       window.scrollTo(0, 0);
     } catch (err) {
       // o gestor trocou o contrato enquanto a pessoa lia: mostra o novo
@@ -68,7 +80,8 @@ export default function Matricula() {
       turma_id: f.get('turma_id') || null,
       observacoes: f.get('observacoes'),
       autoriza_imagem: f.get('autoriza_imagem') === 'on',
-      foto_path: foto?.caminho ?? null,
+      foto_ext: foto ? apiFotos.extensaoDaFoto(foto.arquivo) : null,
+      site: f.get('site'), // campo-isca: só robô preenche
       resp_nome: f.get('resp_nome'),
       resp_parentesco: f.get('resp_parentesco'),
       resp_telefone: telefone,
@@ -91,24 +104,16 @@ export default function Matricula() {
     }
   };
 
-  /* A foto sobe antes do envio da ficha: a política do Storage deixa o
-     anônimo gravar só em `pre/<escolinha>/`, e nada mais. */
-  const escolherFoto = async (e) => {
+  /* A foto só sobe depois da ficha: é a ficha que reserva o caminho, e
+     o Storage não aceita outro. Aqui ela só é escolhida e conferida. */
+  const escolherFoto = (e) => {
     const arquivo = e.target.files?.[0];
     e.target.value = '';
     if (!arquivo) return;
+    if (!apiFotos.extensaoDaFoto(arquivo)) return setErro('A foto precisa ser JPG, PNG ou WEBP.');
     if (arquivo.size > 3 * 1024 * 1024) return setErro('A foto precisa ter menos de 3 MB.');
-
     setErro(null);
-    setEnviandoFoto(true);
-    try {
-      const caminho = await apiFotos.enviarNaMatricula(escolinha.id, arquivo);
-      setFoto({ caminho, previa: URL.createObjectURL(arquivo) });
-    } catch (err) {
-      setErro('Não deu para enviar a foto: ' + err.message);
-    } finally {
-      setEnviandoFoto(false);
-    }
+    setFoto({ arquivo, previa: URL.createObjectURL(arquivo) });
   };
 
   if (escolinha === undefined) {
@@ -146,6 +151,11 @@ export default function Matricula() {
             </span>
             <b className="tnum font-display text-2xl">{pronto.protocolo}</b>
           </div>
+          {pronto.fotoFalhou && (
+            <p className="mx-auto mt-3 max-w-[40ch] text-[12px] text-bad">
+              A foto não subiu, mas a ficha chegou. Mande a foto pelo WhatsApp da escolinha.
+            </p>
+          )}
           <Btn variante="ghost" className="mt-5" onClick={() => { setPronto(null); setTelefone(''); setFoto(null); setCpf(''); }}>
             Enviar outra ficha
           </Btn>
@@ -157,7 +167,14 @@ export default function Matricula() {
 
   return (
     <Moldura titulo={escolinha.nome} sub={escolinha.cidade}>
-      <form onSubmit={enviar} className="grid grid-cols-1 gap-3.5 p-5 sm:grid-cols-2">
+      <form onSubmit={enviar} className="relative grid grid-cols-1 gap-3.5 p-5 sm:grid-cols-2">
+        <input
+          name="site"
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          className="absolute -left-[9999px] size-px opacity-0"
+        />
         <p className="col-span-full text-[13px] text-ink3">
           Preencha a ficha do atleta. A coordenação confere e confirma a matrícula pelo WhatsApp —
           nada é cobrado agora.{escolinha.exige_contrato && ' Antes de enviar, você lê e aceita o contrato de matrícula.'}

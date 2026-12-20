@@ -39,6 +39,11 @@ export const ANON_KEY = pega('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY');
 
 export const configurado = Boolean(URL_SUPABASE && ANON_KEY);
 
+/* Supabase local? Na nuvem a Cloudflare recusa a requisição que tenta
+   definir `cf-connecting-ip`, então visitante com IP simulado só existe
+   aqui. Os testes que dependem disso rodam no job do Supabase local. */
+export const EH_LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.test(URL_SUPABASE ?? '');
+
 /* Sem chave, a suíte é pulada em vez de falhar: é o que deixa o projeto
    rodar num clone qualquer, sem conta no Supabase.
 
@@ -65,9 +70,12 @@ const CONTAS = {
 };
 const SENHA = pega('TESTE_SENHA') ?? 'escolinha-teste-2026';
 
-export function clienteAnonimo() {
+/* `cabecalhos` serve para simular visitantes diferentes: localmente
+   nada sobrescreve `cf-connecting-ip`, que na nuvem vem da Cloudflare. */
+export function clienteAnonimo(cabecalhos) {
   return createClient(URL_SUPABASE, ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
+    ...(cabecalhos ? { global: { headers: cabecalhos } } : {}),
   });
 }
 

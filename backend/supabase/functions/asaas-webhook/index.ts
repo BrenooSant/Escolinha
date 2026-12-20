@@ -6,7 +6,9 @@
 
    O endereço é o mesmo para todas as escolinhas; quem diz de qual
    escolinha é o token no cabeçalho `asaas-access-token`, que foi
-   sorteado na conexão. */
+   sorteado na conexão — e tudo daqui para baixo só mexe no que é
+   DESSA escolinha. Procurar a cobrança só pelo id do Asaas deixaria
+   quem tem o token de uma escolinha dar baixa na mensalidade de outra. */
 import { emCentavos, erro, json, servidor } from '../_compartilhado/asaas.ts';
 
 const RECEBEU = ['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED'];
@@ -66,6 +68,7 @@ Deno.serve(async (req) => {
   try {
     if (NOTA.includes(evento.event)) {
       const { data } = await sb.rpc('nf_atualizar', {
+        p_escolinha: conta.escolinha_id,
         p_asaas_id: nota.id,
         // o evento é mais confiável que o status quando ele vem vazio
         p_status: nota.status ?? evento.event.replace('INVOICE_', ''),
@@ -80,6 +83,7 @@ Deno.serve(async (req) => {
       // o que entrou de fato: o Asaas já somou multa e juros ou tirou o desconto
       const valor = emCentavos(pagamento.netValue ?? pagamento.value ?? 0);
       const { data } = await sb.rpc('asaas_dar_baixa', {
+        p_escolinha: conta.escolinha_id,
         p_asaas_id: pagamento.id,
         p_valor_centavos: emCentavos(pagamento.value ?? 0) || valor,
         p_data: (pagamento.paymentDate ?? pagamento.confirmedDate ?? new Date().toISOString()).slice(0, 10),
@@ -88,6 +92,7 @@ Deno.serve(async (req) => {
       resultado = data;
     } else if (DESFEZ.includes(evento.event)) {
       const { data } = await sb.rpc('asaas_desfazer_baixa', {
+        p_escolinha: conta.escolinha_id,
         p_asaas_id: pagamento.id,
         p_status: pagamento.status ?? evento.event,
       });
@@ -96,7 +101,8 @@ Deno.serve(async (req) => {
       await sb
         .from('asaas_cobrancas')
         .update({ status: pagamento.status ?? evento.event, atualizada_em: new Date().toISOString() })
-        .eq('asaas_id', pagamento.id);
+        .eq('asaas_id', pagamento.id)
+        .eq('escolinha_id', conta.escolinha_id);
     }
   } catch (e) {
     falha = (e as Error).message;
@@ -105,6 +111,7 @@ Deno.serve(async (req) => {
   await sb
     .from('asaas_eventos')
     .update({ processado_em: new Date().toISOString(), erro: falha })
+    .eq('escolinha_id', conta.escolinha_id)
     .eq('evento_id', idEvento);
   await sb
     .from('asaas_conta')

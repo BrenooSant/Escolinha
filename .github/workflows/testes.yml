@@ -61,7 +61,9 @@ jobs:
           cache-dependency-path: backend/testes/package-lock.json
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # fixo: a v3 recusa o `[inbucket]` do config.toml e o job
+          # quebrava antes de subir o banco. Subir junto com o config.
+          version: 2.65.5
 
       # Sobe o stack local: aqui não se fala com o projeto da nuvem nem
       # com o Asaas de verdade. As migrations e o seed entram junto.
@@ -97,7 +99,7 @@ jobs:
           done
           echo 'as Edge Functions não subiram'; tail -30 /tmp/serve.log; exit 1
 
-      - name: Testes do pagamento e da nota fiscal
+      - name: Testes do pagamento, da nota fiscal e dos limites públicos
         working-directory: backend/testes
         run: |
           CHAVE=$(supabase --workdir .. status -o json \
@@ -105,4 +107,4 @@ jobs:
           if [ -z "$CHAVE" ]; then echo 'não achei a chave local'; exit 1; fi
           npm ci
           SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY="$CHAVE" \
-            npx vitest run asaas.test.js nota-fiscal.test.js
+            npx vitest run asaas.test.js nota-fiscal.test.js matricula.test.js leads.test.js
