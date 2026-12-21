@@ -82,7 +82,7 @@ export default function Interesse() {
   }
 
   return (
-    <Moldura titulo={escolinha.nome} sub={escolinha.cidade} rotulo="Aula experimental">
+    <Moldura titulo={escolinha.nome} sub={escolinha.cidade} rotulo="Aula experimental" escolinha={escolinha}>
       <form onSubmit={enviar} className="relative grid grid-cols-1 gap-3.5 p-5 sm:grid-cols-2">
         <input
           name="site"

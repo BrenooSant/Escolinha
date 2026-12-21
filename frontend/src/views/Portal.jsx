@@ -50,7 +50,7 @@ export default function Portal() {
   const { escolinha, responsavel, filhos } = dados;
 
   return (
-    <Moldura titulo={escolinha.nome} sub={`Olá, ${responsavel.nome.split(' ')[0]}`}>
+    <Moldura titulo={escolinha.nome} sub={`Olá, ${responsavel.nome.split(' ')[0]}`} escolinha={escolinha}>
       {filhos.length === 0 ? (
         <p className="p-6 text-center text-[13px] text-ink3">
           Nenhum atleta ativo ligado a este cadastro.

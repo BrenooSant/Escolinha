@@ -17,6 +17,7 @@ import * as apiLeads from '../api/leads.js';
 import * as apiAsaas from '../api/asaas.js';
 import * as apiMensagens from '../api/mensagens.js';
 import * as apiFiscal from '../api/fiscal.js';
+import * as apiTermos from '../api/termos.js';
 
 const ativo = (id) => ({ enabled: Boolean(id) });
 
@@ -309,5 +310,29 @@ export function usePlanos() {
     queryKey: ['planos', escolinhaId],
     queryFn: () => apiCobranca.planos(escolinhaId),
     ...ativo(escolinhaId && gestor),
+  });
+}
+
+/* Aceite dos termos: por usuário, não por escolinha — a chave leva o id
+   de quem está logado para a troca de conta não reaproveitar a resposta. */
+export function useAceiteTermos(versao) {
+  const { sessao } = useSessao();
+  const uid = sessao?.user?.id;
+  return useQuery({
+    queryKey: ['termos', uid, versao],
+    queryFn: () => apiTermos.aceitou(versao),
+    enabled: Boolean(uid),
+    retry: 1,
+  });
+}
+
+export function useAceitarTermos() {
+  const cliente = useQueryClient();
+  const { sessao } = useSessao();
+  return useMutation({
+    mutationFn: (versao) => apiTermos.aceitar(versao),
+    onSuccess: (quando, versao) => {
+      cliente.setQueryData(['termos', sessao?.user?.id, versao], quando);
+    },
   });
 }
