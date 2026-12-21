@@ -7,6 +7,7 @@ import { cpfValido, mascaraDocumento, soDigitos } from '../lib/documento.js';
 import * as apiFotos from '../api/fotos.js';
 import { POSICOES, PARENTESCOS } from '../lib/constantes.js';
 import { brl, mascaraTelefone } from '../lib/format.js';
+import { AvisoDePrivacidade } from './Juridico.jsx';
 
 /* Página pública: quem abre não tem login. Todo o acesso ao banco passa
    por duas funções SECURITY DEFINER — nenhuma tabela fica exposta. */
@@ -166,7 +167,7 @@ export default function Matricula() {
   }
 
   return (
-    <Moldura titulo={escolinha.nome} sub={escolinha.cidade}>
+    <Moldura titulo={escolinha.nome} sub={escolinha.cidade} escolinha={escolinha}>
       <form onSubmit={enviar} className="relative grid grid-cols-1 gap-3.5 p-5 sm:grid-cols-2">
         <input
           name="site"
@@ -290,7 +291,11 @@ export default function Matricula() {
           </Field>
         )}
 
-        <Field label="Algo que o professor precise saber" className="sm:col-span-2">
+        <Field
+          label="Algo que o professor precise saber"
+          dica="Saúde é dado sensível: escreva só o que importa em campo. Só a equipe da escolinha vê, e só para cuidar do atleta."
+          className="sm:col-span-2"
+        >
           <Textarea
             name="observacoes"
             maxLength={500}
@@ -299,9 +304,15 @@ export default function Matricula() {
           />
         </Field>
 
-        <label className="col-span-full flex items-start gap-2.5 text-xs leading-snug text-ink2">
-          <input type="checkbox" name="autoriza_imagem" defaultChecked className="mt-0.5 size-4 shrink-0 accent-accent" />
-          <span>Autorizo o uso de imagem do atleta em fotos e vídeos da escolinha.</span>
+        {/* desmarcado de propósito: consentimento de imagem de criança tem
+            de ser escolha do responsável, não padrão (LGPD art. 8º e 14) */}
+        <label className="col-span-full flex items-start gap-2.5 rounded-lg border border-line px-3 py-2.5 text-xs leading-snug text-ink2">
+          <input type="checkbox" name="autoriza_imagem" className="mt-0.5 size-4 shrink-0 accent-accent" />
+          <span>
+            <strong className="font-semibold text-ink">Opcional:</strong> autorizo a escolinha a usar
+            fotos e vídeos do atleta na divulgação (redes sociais, site, cartazes). Dá para retirar a
+            autorização quando quiser, falando com a escolinha.
+          </span>
         </label>
 
         <div className="col-span-full">
@@ -359,7 +370,7 @@ function Secao({ children }) {
   );
 }
 
-export function Moldura({ titulo, sub, children, rotulo = 'Matrícula' }) {
+export function Moldura({ titulo, sub, children, rotulo = 'Matrícula', escolinha }) {
   return (
     <div className="min-h-dvh bg-ground">
       <header className="bg-accent px-5 py-7 text-[#EFF6F0] sm:py-9">
@@ -376,6 +387,7 @@ export function Moldura({ titulo, sub, children, rotulo = 'Matrícula' }) {
         <div className="overflow-hidden rounded-xl border border-line bg-surface">{children}</div>
         <p className="mt-3 text-center text-[11.5px] text-ink3">
           Os dados vão direto para a coordenação da escolinha.
+          {escolinha && <> · <AvisoDePrivacidade escolinha={escolinha} /></>}
         </p>
       </main>
     </div>

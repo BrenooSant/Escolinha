@@ -22,6 +22,7 @@ import Interesse from './views/Interesse.jsx';
 import Relatorios from './views/Relatorios.jsx';
 import Ajustes from './views/Ajustes.jsx';
 import SemConfiguracao from './views/SemConfiguracao.jsx';
+import { PaginaJuridica, PortaoTermos } from './views/Juridico.jsx';
 
 export default function App() {
   const { carregando, sessao, escolinhas, escolinhaId, gestor } = useSessao();
@@ -42,6 +43,11 @@ export default function App() {
       {/* o convite precisa abrir deslogado: quem recebe pode nem ter conta */}
       <Route path="/convite/:token" element={<Convite />} />
 
+      {/* textos jurídicos: abrem para qualquer um, logado ou não */}
+      <Route path="/termos" element={<PaginaJuridica doc="termos" />} />
+      <Route path="/acordo" element={<PaginaJuridica doc="acordo" />} />
+      <Route path="/privacidade" element={<PaginaJuridica doc="privacidade" />} />
+
       <Route path="*" element={
         carregando ? (
           <div className="grid min-h-dvh place-items-center">
@@ -50,8 +56,9 @@ export default function App() {
         ) : !sessao ? (
           <Login />
         ) : escolinhas.length === 0 || !escolinhaId ? (
-          <PrimeiraEscolinha />
+          <PortaoTermos><PrimeiraEscolinha /></PortaoTermos>
         ) : (
+          <PortaoTermos>
           <Shell>
             <Routes>
               <Route path="/" element={<Painel />} />
@@ -70,6 +77,7 @@ export default function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Shell>
+          </PortaoTermos>
         )
       } />
     </Routes>

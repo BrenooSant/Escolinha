@@ -53,6 +53,11 @@ vi.mock('../api/auth.js', () => ({
   trocarSenha: vi.fn(),
 }));
 
+vi.mock('../api/termos.js', () => ({
+  aceitou: vi.fn(),
+  aceitar: vi.fn().mockResolvedValue('2026-12-21T00:00:00Z'),
+}));
+
 vi.mock('../api/escolinha.js', () => ({
   minhasEscolinhas: vi.fn(),
   salvarEscolinha: vi.fn(),
@@ -89,6 +94,8 @@ import Interesse from '../views/Interesse.jsx';
 import * as apiLeads from '../api/leads.js';
 import SemConfiguracao from '../views/SemConfiguracao.jsx';
 import * as apiMatriculas from '../api/matriculas.js';
+import * as apiTermos from '../api/termos.js';
+import { VERSAO_TERMOS } from '../lib/juridico.js';
 import * as apiPortal from '../api/portal.js';
 import * as apiContrato from '../api/contrato.js';
 import * as apiAsaas from '../api/asaas.js';
@@ -167,6 +174,22 @@ describe('matrícula pública', () => {
     const turma = screen.getByLabelText(/turma pretendida/i);
     expect(within(turma).getByText(/Sub-11 · R\$ ?130,00 · 3 vagas/)).toBeInTheDocument();
     expect(within(turma).getByText(/Sub-13 .* sem vagas/)).toBeDisabled();
+  });
+
+  it('uso de imagem nasce desmarcado, e o aviso de privacidade abre com o nome da escolinha', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    montar(<Matricula />, { rota: '/matricula/CRAQUE24' });
+
+    const imagem = await screen.findByRole('checkbox', { name: /fotos e vídeos do atleta/i });
+    expect(imagem).not.toBeChecked();
+    expect(screen.getByText(/saúde é dado sensível/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /como a escolinha cuida dos seus dados/i }));
+    const aviso = await screen.findByRole('dialog', { name: /aviso de privacidade/i });
+    expect(within(aviso).getByRole('heading', { name: /Aviso de Privacidade — Craque do Amanhã/ })).toBeInTheDocument();
+    expect(within(aviso).getByText(/Craque do Amanhã, Goiânia, GO/)).toBeInTheDocument();
+    expect(within(aviso).queryByText(/\{\{escolinha\./)).toBeNull();
   });
 
   it('oferece o envio da foto do atleta', async () => {
@@ -402,10 +425,17 @@ describe('cadastro não deixa criar escolinha duas vezes', () => {
     await user.type(screen.getByLabelText(/nome da escolinha/i), 'Craque do Amanhã');
     await user.type(screen.getByLabelText(/e-mail/i), 'ricardo@exemplo.com');
     await user.type(screen.getByLabelText(/senha/i), 'segredo123');
+
+    // sem marcar o aceite, o formulário não sai
+    await user.click(screen.getByRole('button', { name: /criar conta e entrar/i }));
+    expect(apiAuth.cadastrar).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('checkbox', { name: /li e aceito/i }));
     await user.click(screen.getByRole('button', { name: /criar conta e entrar/i }));
 
     await waitFor(() => expect(sessaoFalsa.recarregar).toHaveBeenCalled());
     expect(sessaoFalsa.trocarEscolinha).toHaveBeenCalledWith('esc-1');
+    expect(apiTermos.aceitar).toHaveBeenCalledWith(VERSAO_TERMOS);
     expect(apiAuth.cadastrar).toHaveBeenCalledWith(
       expect.objectContaining({ escolinha: 'Craque do Amanhã' })
     );

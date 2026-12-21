@@ -19,7 +19,7 @@ function Secao({ children }) {
 
 const vazio = {
   nome: '', nascimento: '', turma_id: '', posicao: 'Meia', numero: '',
-  mensalidade: '', plano_id: '', dia_vencimento: '', observacoes: '', autoriza_imagem: true,
+  mensalidade: '', plano_id: '', dia_vencimento: '', observacoes: '', autoriza_imagem: false,
   resp_nome: '', resp_parentesco: 'Mãe', resp_telefone: '', resp_email: '',
 };
 
@@ -54,7 +54,7 @@ export default function FormAluno({ aberto, aluno, inicial, onFechar, onSalvo })
         plano_id: aluno.plano_id ?? '',
         dia_vencimento: aluno.dia_vencimento ?? '',
         observacoes: aluno.observacoes ?? '',
-        autoriza_imagem: aluno.autoriza_imagem ?? true,
+        autoriza_imagem: aluno.autoriza_imagem ?? false,
         resp_nome: aluno.responsavel_nome ?? '',
         resp_parentesco: aluno.responsavel_parentesco ?? 'Mãe',
         resp_telefone: aluno.responsavel_telefone ?? '',

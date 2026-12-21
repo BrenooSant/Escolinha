@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Alerta, Btn, Field, Input, useToast } from '../ui.jsx';
 import * as apiAuth from '../api/auth.js';
+import * as apiTermos from '../api/termos.js';
+import { VERSAO_TERMOS } from '../lib/juridico.js';
+import { LinksDosTermos } from './Juridico.jsx';
 import { useSessao } from '../estado/Sessao.jsx';
 
 function Campo({ children }) {
@@ -68,6 +71,8 @@ export default function Login() {
           setAviso('Conta criada. Confirme o e-mail que enviamos e depois entre por aqui.');
           setCadastro(false);
         } else {
+          // o aceite marcado no cadastro vale; se falhar, o portão pede de novo
+          await apiTermos.aceitar(VERSAO_TERMOS).catch(() => {});
           // O provedor já leu a sessão antes da escolinha existir; sem
           // este recarregar, o app cai na tela de "crie a sua escolinha"
           // e o professor acaba criando uma segunda.
@@ -175,6 +180,13 @@ export default function Login() {
                 autoComplete={cadastro ? 'new-password' : 'current-password'}
               />
             </Field>
+
+            {cadastro && (
+              <label className="flex items-start gap-2.5 text-[12.5px] leading-snug text-ink2">
+                <input type="checkbox" name="termos" required className="mt-0.5 size-4 shrink-0 accent-accent" />
+                <span>Li e aceito os <LinksDosTermos />.</span>
+              </label>
+            )}
 
             <Alerta>{erro}</Alerta>
             <Alerta tom="ok">{aviso}</Alerta>
