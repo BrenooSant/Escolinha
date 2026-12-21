@@ -19,6 +19,7 @@ import { situacaoMensalidade, tituloCobranca, valorCobranca, ROTULO_MARCA } from
 import {
   brl, corFreq, dataBR, dataCurta, idade, linkWhatsApp, paraCentavos, primeiroNome,
 } from '../lib/format.js';
+import { slug } from '../lib/csv.js';
 import FormAvaliacao from './FormAvaliacao.jsx';
 
 const PONTO = { P: 'bg-ok', F: 'bg-bad', J: 'bg-warn' };
@@ -182,6 +183,7 @@ export default function Ficha({ aluno, onFechar, onEditar, onCobrar }) {
           {aba === 'ficha' && (
             <AbaFicha
               aluno={aluno}
+              onExcluido={onFechar}
               anos={anos}
               situacao={situacao}
               onArquivar={() => setConfirmarArquivo(true)}
@@ -253,7 +255,7 @@ export default function Ficha({ aluno, onFechar, onEditar, onCobrar }) {
 }
 
 /* ---------------------------------------------------------------- */
-function AbaFicha({ aluno, anos, situacao, onArquivar, onReativar, reativando, gestor }) {
+function AbaFicha({ aluno, anos, situacao, onArquivar, onReativar, reativando, gestor, onExcluido }) {
   const historico = useHistoricoAluno(aluno.id);
 
   return (
@@ -319,6 +321,88 @@ function AbaFicha({ aluno, anos, situacao, onArquivar, onReativar, reativando, g
           Reativar atleta
         </Btn>
       )}
+
+      {gestor && <DadosPessoais aluno={aluno} onExcluido={onExcluido} />}
+    </>
+  );
+}
+
+/* Pedido de LGPD do responsável: uma cópia de tudo, ou apagar.
+   Alcança o responsável e todos os filhos dele nesta escolinha — é
+   ele quem exerce o direito pelos menores. */
+function DadosPessoais({ aluno, onExcluido }) {
+  const toast = useToast();
+  const [excluindo, setExcluindo] = useState(false);
+  const [confirmacao, setConfirmacao] = useState('');
+
+  const exportar = useAcao(() => apiAlunos.exportarTitular(aluno.id), {
+    sucesso: (dados) => {
+      const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dados-${slug(aluno.nome)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast('Arquivo baixado — envie ao responsável');
+    },
+  });
+
+  const excluir = useAcao(() => apiAlunos.anonimizarTitular(aluno.id, confirmacao), {
+    sucesso: (r) => {
+      toast(r.atletas > 1 ? `Dados de ${r.atletas} atletas apagados` : 'Dados apagados');
+      setExcluindo(false);
+      onExcluido?.();
+    },
+  });
+
+  const fechar = () => { setExcluindo(false); setConfirmacao(''); excluir.reset(); };
+  const confere = confirmacao.trim().toLowerCase() === aluno.nome.trim().toLowerCase();
+
+  return (
+    <>
+      <Secao>Dados pessoais (LGPD)</Secao>
+      <p className="mb-3 text-[12.5px] text-ink3">
+        Quando o responsável pedir uma cópia dos dados, ou que sejam apagados. Vale para ele e
+        para todos os filhos dele na escolinha.
+      </p>
+      {exportar.error && <Alerta>{exportar.error.message}</Alerta>}
+      <div className="flex flex-wrap gap-2">
+        <Btn variante="ghost" onClick={() => exportar.mutate()} carregando={exportar.isPending}>
+          Baixar cópia dos dados
+        </Btn>
+        <Btn variante="ghost" className="text-bad" onClick={() => setExcluindo(true)}>
+          Apagar dados
+        </Btn>
+      </div>
+
+      <Sheet aberto={excluindo} onFechar={fechar} largura="max-w-sm" rotulo="Apagar dados pessoais">
+        <div className="space-y-3 px-5 pt-5 pb-1">
+          <h3 className="text-lg">Apagar os dados de {primeiroNome(aluno.nome)}?</h3>
+          <p className="text-[13px] text-ink3">
+            Somem nome, nascimento, foto, observações, avaliações, motivos de falta, fichas,
+            contatos e mensagens — dele, dos irmãos e do responsável. O link do responsável deixa
+            de funcionar. <strong className="text-ink2">Não dá para desfazer.</strong>
+          </p>
+          <p className="text-[13px] text-ink3">
+            Ficam, sem nome, as mensalidades e o caixa (obrigação fiscal) e o aceite do contrato
+            (prova do que foi combinado). O cadastro no Asaas e as conversas no WhatsApp você
+            apaga por lá.
+          </p>
+          <Field label={`Digite "${aluno.nome}" para confirmar`}>
+            <Input value={confirmacao} onChange={(e) => setConfirmacao(e.target.value)} autoComplete="off" />
+          </Field>
+          {excluir.error && <Alerta>{excluir.error.message}</Alerta>}
+        </div>
+        <SheetFoot>
+          <Btn variante="ghost" onClick={fechar}>Cancelar</Btn>
+          <Btn variante="perigo" disabled={!confere} carregando={excluir.isPending} onClick={() => excluir.mutate()}>
+            Apagar de vez
+          </Btn>
+        </SheetFoot>
+      </Sheet>
     </>
   );
 }

@@ -133,3 +133,20 @@ async function garantirResponsavel(escolinhaId, responsavel) {
   );
   return criado.id;
 }
+
+/* ---------------- LGPD ----------------
+   O pedido do responsável alcança ele e todos os filhos nesta
+   escolinha. Exportar devolve um JSON com tudo; excluir anonimiza (o
+   registro fiscal fica, sem nome) e devolve as fotos para apagar. */
+export async function exportarTitular(alunoId) {
+  const dados = await rpc('exportar_titular', { p_aluno: alunoId });
+  await rpc('registrar_exportacao', { p_aluno: alunoId });
+  return dados;
+}
+
+export async function anonimizarTitular(alunoId, confirmacao) {
+  const r = await rpc('anonimizar_titular', { p_aluno: alunoId, p_confirmacao: confirmacao });
+  // o Storage não se apaga por SQL: quem remove o arquivo é a tela, com a permissão do gestor
+  if (r?.fotos?.length) await supabase.storage.from('fotos').remove(r.fotos);
+  return r;
+}
