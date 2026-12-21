@@ -1,7 +1,8 @@
 /* Convite de professor e papéis. A escolinha não pode ficar sem dono,
    e um professor comum não pode se promover sozinho. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { apagarEscolinha, configurado, entrar, idDoUsuario, novaEscolinha, novoAluno } from './ajuda.js';
+import { apagarEscolinha, configurado, entrar, idDoUsuario, novaEscolinha, novoAluno, porNaEquipe,
+} from './ajuda.js';
 
 describe.skipIf(!configurado)('equipe e convites', () => {
   let dono, colega, esc, idDono, idColega, convite;
@@ -21,10 +22,31 @@ describe.skipIf(!configurado)('equipe e convites', () => {
     await apagarEscolinha(dono, esc?.id);
   });
 
+  it('o gestor não põe ninguém na equipe sem convite', async () => {
+    const { error } = await dono
+      .from('membros')
+      .insert({ escolinha_id: esc.id, perfil_id: idColega, papel: 'professor' });
+    expect(error).toBeTruthy();
+  });
+
+  it('convite com e-mail não serve para outra conta', async () => {
+    const { data: alheio } = await dono
+      .from('convites')
+      .insert({ escolinha_id: esc.id, email: 'outra.pessoa@exemplo.com', papel: 'dono' })
+      .select('token')
+      .single();
+    const { error } = await colega.rpc('aceitar_convite', { p_token: alheio.token });
+    expect(error?.message ?? '').toMatch(/foi feito para outra\.pessoa@exemplo\.com/);
+
+    const { data } = await colega.from('escolinhas').select('id').eq('id', esc.id);
+    expect(data).toEqual([]);
+  });
+
   it('o dono cria o convite', async () => {
+    const { data: { user } } = await colega.auth.getUser();
     const { data, error } = await dono
       .from('convites')
-      .insert({ escolinha_id: esc.id, email: 'colega@exemplo.com' })
+      .insert({ escolinha_id: esc.id, email: user.email.toUpperCase() })
       .select()
       .single();
     expect(error).toBeNull();
@@ -83,6 +105,15 @@ describe.skipIf(!configurado)('equipe e convites', () => {
     expect(data).toEqual([]);
   });
 
+  it('o gestor não troca a pessoa de um lugar na equipe', async () => {
+    const { error } = await dono
+      .from('membros')
+      .update({ perfil_id: idDono })
+      .eq('escolinha_id', esc.id)
+      .eq('perfil_id', idColega);
+    expect(error).toBeTruthy();
+  });
+
   it('o último dono não consegue sair', async () => {
     const { error } = await dono
       .from('membros').delete().eq('escolinha_id', esc.id).eq('perfil_id', idDono).select();
@@ -108,7 +139,7 @@ describe.skipIf(!configurado)('equipe e convites', () => {
     expect(data).toHaveLength(1);
 
     // e volta, para os testes seguintes continuarem com dois
-    await dono.from('membros').insert({ escolinha_id: esc.id, perfil_id: idColega, papel: 'professor' });
+    await porNaEquipe(dono, colega, esc.id);
   });
 
   it('o dono remove alguém da equipe', async () => {

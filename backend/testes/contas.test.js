@@ -2,7 +2,8 @@
    caixa até ser paga, a recorrente se renova sozinha, e o painel avisa
    do que venceu. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { apagarEscolinha, configurado, emDias, entrar, hoje, idDoUsuario, novaEscolinha } from './ajuda.js';
+import { apagarEscolinha, configurado, emDias, entrar, hoje, idDoUsuario, novaEscolinha, porNaEquipe,
+} from './ajuda.js';
 
 describe.skipIf(!configurado)('contas a pagar e a receber', () => {
   let gestor, professor, idProfessor, esc, aluguel;
@@ -23,7 +24,7 @@ describe.skipIf(!configurado)('contas a pagar e a receber', () => {
     professor = await entrar('colega');
     idProfessor = await idDoUsuario(professor);
     esc = await novaEscolinha(gestor, 'contas');
-    await gestor.from('membros').insert({ escolinha_id: esc.id, perfil_id: idProfessor, papel: 'professor' });
+    await porNaEquipe(gestor, professor, esc.id);
   });
 
   afterAll(async () => {

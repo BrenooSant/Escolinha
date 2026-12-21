@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ANON_KEY, URL_SUPABASE, apagarEscolinha, configurado, emDias, entrar, idDoUsuario, novaEscolinha,
-  novoAluno, novoResponsavel,
+  novoAluno, novoResponsavel, porNaEquipe,
 } from './ajuda.js';
 
 const FUNCOES = `${URL_SUPABASE}/functions/v1`;
@@ -59,7 +59,7 @@ describe.skipIf(!rodar)('pagamento pelo Asaas', () => {
 
     esc = await novaEscolinha(gestor, 'asaas');
     turma = esc.turmas[0];
-    await gestor.from('membros').insert({ escolinha_id: esc.id, perfil_id: idProfessor, papel: 'professor' });
+    await porNaEquipe(gestor, professor, esc.id);
     await gestor
       .from('config_cobranca')
       .update({ multa_percentual: 2, juros_mes_percentual: 1, desconto_tipo: 'fixo', desconto_valor: 1000, desconto_dias: 0 })
@@ -192,6 +192,27 @@ describe.skipIf(!rodar)('pagamento pelo Asaas', () => {
 
       const { data } = await gestor.from('asaas_cobrancas').select('*').eq('mensalidade_id', mensalidade.id);
       expect(data).toHaveLength(1);
+    });
+
+    it('um link num laço para na 11ª tentativa da hora', async () => {
+      const r2 = await novoResponsavel(gestor, { escolinhaId: esc.id, nome: 'Laço', telefone: '(62) 90000-2222' });
+      const a2 = await novoAluno(gestor, {
+        escolinhaId: esc.id, turmaId: turma.id, nome: 'Filho do Laço', numero: 32, responsavel_id: r2.id,
+      });
+      const { data: m2 } = await gestor
+        .from('mensalidades')
+        .insert({ escolinha_id: esc.id, aluno_id: a2.id, competencia: '2035-03-01', valor_centavos: 15000, vencimento: emDias(5) })
+        .select('id')
+        .single();
+      const t2 = (await gestor.rpc('token_responsavel', { p_responsavel: r2.id })).data;
+
+      // sem CPF a função para em "precisa_cpf" — mas já passou pelo teto
+      for (let i = 1; i <= 10; i++) {
+        const r = await chamar('asaas-cobranca', { token: t2, mensalidade_id: m2.id });
+        expect(r.status, `tentativa ${i}`).toBe(200);
+      }
+      const barrada = await chamar('asaas-cobranca', { token: t2, mensalidade_id: m2.id });
+      expect(barrada.status).toBe(429);
     });
 
     it('o link de um responsável não paga a mensalidade de outro', async () => {

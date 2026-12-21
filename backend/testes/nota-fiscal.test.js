@@ -10,7 +10,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ANON_KEY, URL_SUPABASE, apagarEscolinha, configurado, emDias, entrar, hoje, idDoUsuario,
-  novaEscolinha, novoAluno,
+  novaEscolinha, novoAluno, porNaEquipe,
 } from './ajuda.js';
 
 const FUNCOES = `${URL_SUPABASE}/functions/v1`;
@@ -91,9 +91,7 @@ describe.skipIf(!rodar)('nota fiscal', () => {
 
     esc = await novaEscolinha(gestor, 'nota-fiscal');
     turma = esc.turmas[0];
-    await gestor.from('membros').insert({
-      escolinha_id: esc.id, perfil_id: idProfessor, papel: 'professor',
-    });
+    await porNaEquipe(gestor, professor, esc.id);
     aluno = await novoAluno(gestor, {
       escolinhaId: esc.id, turmaId: turma.id, nome: 'Rafael Nunes', numero: 8,
     });

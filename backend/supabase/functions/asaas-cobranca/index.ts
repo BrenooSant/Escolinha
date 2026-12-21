@@ -70,6 +70,20 @@ Deno.serve(async (req) => {
     });
   }
 
+  /* Daqui para baixo cada chamada cria coisa na conta Asaas da
+     escolinha. Teto por responsável: quem paga de verdade toca em
+     "Pagar" uma ou duas vezes; um link vazado num laço não esvazia
+     nada. Reaproveitar a cobrança pendente (acima) não conta. */
+  const { data: liberado } = await sb.rpc('registrar_tentativa', {
+    p_acao: 'cobranca',
+    p_escolinha: responsavel.escolinha_id,
+    p_chave: `responsavel:${responsavel.id}`,
+    p_max: 10,
+  });
+  if (liberado === false) {
+    return erro('Muitas tentativas de pagamento agora há pouco. Tente de novo em uma hora.', 429);
+  }
+
   // o Asaas exige nome e CPF do pagador; o portal pede uma vez só
   let { data: cadastro } = await sb
     .from('responsaveis_cobranca').select('*').eq('responsavel_id', responsavel.id).maybeSingle();

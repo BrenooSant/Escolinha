@@ -131,6 +131,21 @@ export async function novaEscolinha(sb, apelido = 'geral') {
   return { id, nome, turmas, escolinha };
 }
 
+/* Põe alguém na equipe pelo único caminho que existe: o gestor convida
+   (com o e-mail da conta) e a pessoa aceita. Insert direto em `membros`
+   não é mais permitido. */
+export async function porNaEquipe(gestor, convidado, escolinhaId, papel = 'professor') {
+  const { data: { user } } = await convidado.auth.getUser();
+  const { data: c, error } = await gestor
+    .from('convites')
+    .insert({ escolinha_id: escolinhaId, papel, email: user.email })
+    .select('token')
+    .single();
+  if (error) throw new Error('convidar: ' + error.message);
+  const { error: e2 } = await convidado.rpc('aceitar_convite', { p_token: c.token });
+  if (e2) throw new Error('aceitar o convite: ' + e2.message);
+}
+
 /* Apagar a escolinha leva tudo em cascata. Confirma que sumiu mesmo:
    a RLS faz um delete sem permissão devolver zero linhas sem erro, e um
    teste que "limpa" em silêncio deixa lixo acumulando no projeto. */

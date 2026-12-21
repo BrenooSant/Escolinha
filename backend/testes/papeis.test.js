@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   apagarEscolinha, clienteAnonimo, configurado, emDias, entrar, hoje, idDoUsuario,
-  novaEscolinha, novoAluno, novoResponsavel, novoTreino, pngMinimo,
+  novaEscolinha, novoAluno, novoResponsavel, novoTreino, pngMinimo, porNaEquipe,
 } from './ajuda.js';
 
 describe.skipIf(!configurado)('gestor e professor', () => {
@@ -18,10 +18,7 @@ describe.skipIf(!configurado)('gestor e professor', () => {
     esc = await novaEscolinha(gestor, 'papeis');
     turma = esc.turmas[0];
 
-    const { error } = await gestor
-      .from('membros')
-      .insert({ escolinha_id: esc.id, perfil_id: idProfessor, papel: 'professor' });
-    if (error) throw new Error('pôr o professor na equipe: ' + error.message);
+    await porNaEquipe(gestor, professor, esc.id);
 
     resp = await novoResponsavel(gestor, {
       escolinhaId: esc.id, nome: 'Carla Menezes', telefone: '(62) 98888-1234',
