@@ -6,12 +6,15 @@ import {
 import { PageHead } from '../Shell.jsx';
 import { useAcao, useConvites, useEquipe, useQuesitos, useTurmas } from '../hooks/dados.js';
 import { useSessao } from '../estado/Sessao.jsx';
-import { apagar as apagarEscolinha, salvarEscolinha } from '../api/escolinha.js';
+import { encerrar as encerrarEscolinha, exportarTudo, salvarEscolinha } from '../api/escolinha.js';
+import { slug } from '../lib/csv.js';
 import * as apiTurmas from '../api/turmas.js';
 import * as apiEquipe from '../api/equipe.js';
 import * as apiAvaliacoes from '../api/avaliacoes.js';
 import * as apiAuth from '../api/auth.js';
-import { brl, deCentavos, DIAS_SEMANA, DIAS_CURTOS, hora, iniciais, mascaraTelefone, paraCentavos } from '../lib/format.js';
+import {
+  brl, deCentavos, DIAS_SEMANA, DIAS_CURTOS, hojeISO, hora, iniciais, mascaraTelefone, paraCentavos,
+} from '../lib/format.js';
 import { documentoValido, mascaraDocumento, soDigitos } from '../lib/documento.js';
 import LinkMatricula from './LinkMatricula.jsx';
 import RegrasCobranca from './RegrasCobranca.jsx';
@@ -647,7 +650,9 @@ function Equipe() {
 }
 
 /* ---------------------------------------------------------------- */
-/* Apagar leva tudo em cascata, então o botão pede o nome digitado —
+/* Fim do contrato (ou escolinha criada por engano). Primeiro a cópia de
+   tudo — é com ela que a escolinha guarda o que a lei manda depois de
+   sair —, depois o apagar, que leva tudo em cascata. O nome digitado é
    fricção proposital, do tamanho do estrago. */
 function ZonaDeRisco() {
   const toast = useToast();
@@ -655,42 +660,71 @@ function ZonaDeRisco() {
   const [aberto, setAberto] = useState(false);
   const [confirmacao, setConfirmacao] = useState('');
   const [erro, setErro] = useState(null);
+  const [baixou, setBaixou] = useState(false);
 
-  const apagar = useAcao(() => apagarEscolinha(escolinha.id), {
+  const exportar = useAcao(() => exportarTudo(escolinha.id), {
+    sucesso: (dados) => {
+      const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `escolinha-${slug(escolinha.nome)}-${hojeISO()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setBaixou(true);
+      toast('Cópia baixada — guarde em lugar seguro');
+    },
+  });
+
+  const encerrar = useAcao(() => encerrarEscolinha(escolinha.id, confirmacao), {
     sucesso: async () => {
       const sobraram = escolinhas.filter((e) => e.id !== escolinha.id);
       await recarregar();
       if (sobraram[0]) trocarEscolinha(sobraram[0].id);
-      toast(`${escolinha.nome} foi apagada.`);
+      toast(`${escolinha.nome} foi encerrada.`);
       setAberto(false);
       setConfirmacao('');
     },
   });
 
   if (!escolinha) return null;
-  const confere = confirmacao.trim() === escolinha.nome;
+  const confere = confirmacao.trim() === escolinha.nome.trim();
 
   return (
-    <Panel titulo="Apagar a escolinha" corpo className="!border-bad/40">
+    <Panel titulo="Encerrar a escolinha" corpo className="!border-bad/40">
       <p className="text-[13px] text-ink2">
-        Some com tudo: atletas, responsáveis, chamadas, mensalidades, caixa e as fotos. Não há
-        como desfazer. Serve para tirar uma escolinha criada por engano.
+        Apaga tudo: atletas, responsáveis, chamadas, mensalidades, caixa, notas, equipe e as fotos.
+        Não há como desfazer.
+      </p>
+      <p className="mt-2 text-[13px] text-ink3">
+        Antes, baixe a cópia de todos os dados: mensalidades, caixa e notas fiscais precisam ser
+        guardados pela escolinha pelo prazo da lei. As fotos não vão no arquivo. Se o Asaas estiver
+        conectado, apague o webhook lá em Integrações.
       </p>
 
-      {!aberto ? (
-        <Btn variante="perigo" className="mt-3.5" onClick={() => setAberto(true)}>
-          Apagar {escolinha.nome}
+      {exportar.error && <Alerta>{exportar.error.message}</Alerta>}
+      <div className="mt-3.5 flex flex-wrap gap-2">
+        <Btn variante="ghost" onClick={() => exportar.mutate()} carregando={exportar.isPending}>
+          {baixou ? 'Baixar de novo' : 'Baixar todos os dados'}
         </Btn>
-      ) : (
+        {!aberto && (
+          <Btn variante="perigo" onClick={() => setAberto(true)}>
+            Encerrar {escolinha.nome}
+          </Btn>
+        )}
+      </div>
+
+      {aberto && (
         <div className="mt-3.5 space-y-3">
-          <Field
-            label={`Digite "${escolinha.nome}" para confirmar`}
-            erro={erro}
-          >
+          {!baixou && <Alerta tom="warn">Você ainda não baixou a cópia dos dados.</Alerta>}
+          <Field label={`Digite "${escolinha.nome}" para confirmar`} erro={erro}>
             <Input
               value={confirmacao}
               onChange={(e) => { setConfirmacao(e.target.value); setErro(null); }}
               placeholder={escolinha.nome}
+              autoComplete="off"
               autoFocus
             />
           </Field>
@@ -701,10 +735,10 @@ function ZonaDeRisco() {
             <Btn
               variante="perigo"
               disabled={!confere}
-              carregando={apagar.isPending}
-              onClick={() => apagar.mutate(undefined, { onError: (e) => setErro(e.message) })}
+              carregando={encerrar.isPending}
+              onClick={() => encerrar.mutate(undefined, { onError: (e) => setErro(e.message) })}
             >
-              Apagar para sempre
+              Encerrar para sempre
             </Btn>
           </div>
         </div>
