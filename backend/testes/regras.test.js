@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   apagarEscolinha, clienteAnonimo, configurado, emDias, entrar, idDoUsuario,
-  novaEscolinha, novoAluno, novoResponsavel,
+  novaEscolinha, novoAluno, novoResponsavel, porNaEquipe,
 } from './ajuda.js';
 
 describe.skipIf(!configurado)('regras de cobrança', () => {
@@ -40,7 +40,7 @@ describe.skipIf(!configurado)('regras de cobrança', () => {
     esc = await novaEscolinha(gestor, 'regras');
     turma = esc.turmas[0];
     preco = turma.mensalidade_centavos;
-    await gestor.from('membros').insert({ escolinha_id: esc.id, perfil_id: idProfessor, papel: 'professor' });
+    await porNaEquipe(gestor, professor, esc.id);
   });
 
   afterAll(async () => {

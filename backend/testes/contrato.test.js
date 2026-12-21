@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   apagarEscolinha, clienteAnonimo, configurado, entrar, idDoUsuario, novaEscolinha, novoAluno,
-  novoResponsavel,
+  novoResponsavel, porNaEquipe,
 } from './ajuda.js';
 
 const sha256 = (t) => createHash('sha256').update(t, 'utf8').digest('hex');
@@ -33,7 +33,7 @@ describe.skipIf(!configurado)('contrato online', () => {
     esc = await novaEscolinha(gestor, 'contrato');
     turma = esc.turmas[0];
     codigo = esc.escolinha.codigo_matricula;
-    await gestor.from('membros').insert({ escolinha_id: esc.id, perfil_id: idProfessor, papel: 'professor' });
+    await porNaEquipe(gestor, professor, esc.id);
     await gestor.from('escolinhas').update({ documento: '11222333000181' }).eq('id', esc.id);
   });
 

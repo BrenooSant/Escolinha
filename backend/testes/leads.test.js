@@ -1,7 +1,8 @@
 /* CRM de leads. O funil tem de andar sozinho quando a ficha chega e
    quando ela é decidida, sem duplicar ninguém — e é só do gestor. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { EH_LOCAL, apagarEscolinha, clienteAnonimo, configurado, entrar, idDoUsuario, novaEscolinha } from './ajuda.js';
+import { EH_LOCAL, apagarEscolinha, clienteAnonimo, configurado, entrar, idDoUsuario, novaEscolinha, porNaEquipe,
+} from './ajuda.js';
 
 describe.skipIf(!configurado)('CRM de leads', () => {
   let gestor, professor, idProfessor, anon, esc, codigo;
@@ -20,7 +21,7 @@ describe.skipIf(!configurado)('CRM de leads', () => {
     anon = clienteAnonimo();
     esc = await novaEscolinha(gestor, 'leads');
     codigo = esc.escolinha.codigo_matricula;
-    await gestor.from('membros').insert({ escolinha_id: esc.id, perfil_id: idProfessor, papel: 'professor' });
+    await porNaEquipe(gestor, professor, esc.id);
   });
 
   afterAll(async () => {

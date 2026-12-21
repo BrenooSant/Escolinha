@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   apagarEscolinha, configurado, emDias, entrar, hoje, idDoUsuario, novaEscolinha, novoAluno,
-  novoTreino,
+  novoTreino, porNaEquipe,
 } from './ajuda.js';
 
 describe.skipIf(!configurado)('bloqueio por inadimplência', () => {
@@ -33,10 +33,7 @@ describe.skipIf(!configurado)('bloqueio por inadimplência', () => {
     esc = await novaEscolinha(gestor, 'bloqueio');
     turma = esc.turmas[0];
 
-    const { error } = await gestor
-      .from('membros')
-      .insert({ escolinha_id: esc.id, perfil_id: idProfessor, papel: 'professor' });
-    if (error) throw new Error('pôr o professor na equipe: ' + error.message);
+    await porNaEquipe(gestor, professor, esc.id);
 
     devendo = await novoAluno(gestor, {
       escolinhaId: esc.id, turmaId: turma.id, nome: 'Davi Devedor', numero: 9,
@@ -221,9 +218,7 @@ describe.skipIf(!configurado)('bloqueio por inadimplência', () => {
       const { data } = await professor.rpc('alunos_bloqueados', { p_escolinha: esc.id });
       expect(data ?? []).toEqual([]);
 
-      await gestor
-        .from('membros')
-        .insert({ escolinha_id: esc.id, perfil_id: idProfessor, papel: 'professor' });
+      await porNaEquipe(gestor, professor, esc.id);
     });
   });
 });
