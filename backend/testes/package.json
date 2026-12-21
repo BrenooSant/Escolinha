@@ -11,6 +11,7 @@
     "@supabase/supabase-js": "^2.115.0"
   },
   "devDependencies": {
+    "pg": "^8.23.1",
     "vitest": "^3.2.4"
   }
 }
