@@ -373,7 +373,7 @@ function DadosPessoais({ aluno, onExcluido }) {
         <Btn variante="ghost" onClick={() => exportar.mutate()} carregando={exportar.isPending}>
           Baixar cópia dos dados
         </Btn>
-        <Btn variante="ghost" className="text-bad" onClick={() => setExcluindo(true)}>
+        <Btn variante="perigo" onClick={() => setExcluindo(true)}>
           Apagar dados
         </Btn>
       </div>
@@ -383,7 +383,7 @@ function DadosPessoais({ aluno, onExcluido }) {
           <h3 className="text-lg">Apagar os dados de {primeiroNome(aluno.nome)}?</h3>
           <p className="text-[13px] text-ink3">
             Somem nome, nascimento, foto, observações, avaliações, motivos de falta, fichas,
-            contatos e mensagens — dele, dos irmãos e do responsável. O link do responsável deixa
+            contatos e mensagens — do atleta, dos irmãos e do responsável. O link do responsável deixa
             de funcionar. <strong className="text-ink2">Não dá para desfazer.</strong>
           </p>
           <p className="text-[13px] text-ink3">
