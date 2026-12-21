@@ -25,13 +25,6 @@ export async function salvarEscolinha(id, dados) {
 
 /* Só o dono consegue, pela RLS. O `select` no fim é essencial: sem ele,
    um delete barrado pela política volta sem erro e sem ter apagado nada. */
-export async function apagar(id) {
-  const linhas = await exec(supabase.from('escolinhas').delete().eq('id', id).select('id'));
-  if (!linhas?.length) {
-    throw new Error('Só o gestor pode apagar a escolinha.');
-  }
-  return linhas[0];
-}
 
 export async function trocarCodigoMatricula(id) {
   return rpc('trocar_codigo_matricula', { p_escolinha: id });
@@ -49,4 +42,32 @@ export async function equipe(escolinhaId) {
 
 export async function painelResumo(escolinhaId) {
   return rpc('painel_resumo', { p_escolinha: escolinhaId });
+}
+
+/* ---------------- encerrar ----------------
+   Exportar devolve um JSON com todas as tabelas da escolinha (sem
+   segredos). Encerrar apaga as fotos e depois a escolinha, nessa
+   ordem: depois de apagada, o gestor já não pode mexer no Storage. */
+export async function exportarTudo(id) {
+  return rpc('exportar_escolinha', { p_escolinha: id });
+}
+
+async function arquivosDaPasta(pasta) {
+  const caminhos = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.storage.from('fotos').list(pasta, { limit: 1000, offset });
+    if (error) throw new Error('Não deu para listar as fotos: ' + error.message);
+    // item sem id é subpasta; as fotos ficam direto na pasta
+    caminhos.push(...data.filter((f) => f.id).map((f) => `${pasta}/${f.name}`));
+    if (data.length < 1000) return caminhos;
+  }
+}
+
+export async function encerrar(id, confirmacao) {
+  const fotos = [...(await arquivosDaPasta(id)), ...(await arquivosDaPasta(`pre/${id}`))];
+  for (let i = 0; i < fotos.length; i += 100) {
+    const { error } = await supabase.storage.from('fotos').remove(fotos.slice(i, i + 100));
+    if (error) throw new Error('Não deu para apagar as fotos: ' + error.message);
+  }
+  await rpc('encerrar_escolinha', { p_escolinha: id, p_confirmacao: confirmacao });
 }
