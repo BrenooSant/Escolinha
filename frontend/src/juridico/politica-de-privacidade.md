@@ -19,7 +19,7 @@ Plataforma (gestores e professores) e de quem visita o site.
 |---|---|---|---|
 | Nome, e-mail, senha (guardada criptografada), telefone | você, no cadastro | criar e manter a conta, autenticar, falar com você | execução de contrato (art. 7º, V) |
 | Escolinhas de que você participa e seu papel | uso da Plataforma | definir o que você pode ver e fazer | execução de contrato (art. 7º, V) |
-| Data e hora de acesso, endereço IP, navegador | automaticamente | segurança, prevenção de fraude, e guarda de registros de acesso por 6 meses (Marco Civil da Internet, art. 15) | obrigação legal (art. 7º, II) e legítimo interesse (art. 7º, IX) |
+| Data e hora de acesso, endereço IP, navegador | automaticamente | segurança e prevenção de fraude | legítimo interesse (art. 7º, IX) |
 | Mensagens que você nos envia | você, no suporte | atender você | legítimo interesse (art. 7º, IX) |
 
 Não usamos cookies de publicidade nem ferramentas de rastreamento de
@@ -42,7 +42,11 @@ Não vendemos seus dados e não os usamos para publicidade.
 
 - Dados da conta: enquanto a conta existir. Depois que você pede a exclusão,
   apagamos em até **30 dias**, salvo o que a lei manda guardar.
-- Registros de acesso: **6 meses** (Marco Civil da Internet, art. 15).
+- Registros de acesso: pelo tempo que a infraestrutura os mantém para
+  segurança, em geral poucos dias. A Plataforma é operada por pessoa física,
+  que não está sujeita à guarda obrigatória de 6 meses do Marco Civil da
+  Internet (art. 15, que vale para pessoa jurídica); se passar a operar por
+  CNPJ, esta política será atualizada.
 - Registro de encerramento da escolinha (nome, data, número de atletas, sem
   dado de atleta): pelo prazo necessário para fins contábeis e de defesa.
 

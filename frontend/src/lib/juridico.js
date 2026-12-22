@@ -2,19 +2,20 @@
    e o aviso que os pais leem. Os textos ficam em src/juridico/*.md; os
    dados de quem opera a plataforma, só aqui.
 
-   PREENCHA antes de publicar. Enquanto houver campo com "[…]", a tela
-   mostra o texto assim mesmo — é melhor um colchete à vista do que um
-   nome inventado num contrato. */
+   O CPF vai mascarado de propósito: estes textos são públicos (site e
+   repositório) e CPF inteiro à vista é convite a fraude. Nome, e-mail e
+   o meio mascarado bastam para identificar o titular; o número completo
+   é informado à escolinha que pedir. */
 export const PLATAFORMA = {
-  nome: '[NOME DA PLATAFORMA]',
-  titular: '[NOME COMPLETO OU RAZÃO SOCIAL]',
-  tipo_documento: '[CPF ou CNPJ]',
-  documento: '[NÚMERO]',
-  email: '[E-MAIL DE CONTATO]',
-  suporte: '[E-MAIL OU WHATSAPP DO SUPORTE]',
-  contato_privacidade: '[NOME DE QUEM RESPONDE SOBRE DADOS]',
-  foro: '[CIDADE/UF]',
-  vigencia: '[DATA DE INÍCIO]',
+  nome: 'Craque do Amanhã',
+  titular: 'Breno Santos',
+  tipo_documento: 'CPF',
+  documento: '•••.586.031-••',
+  email: 'brenoosant19@gmail.com',
+  suporte: 'brenoosant19@gmail.com ou WhatsApp (64) 98148-1343',
+  contato_privacidade: 'Breno Santos',
+  foro: 'Goiânia/GO',
+  vigencia: '1º de janeiro de 2027',
 };
 
 /* Subir a versão faz todo usuário aceitar de novo no próximo acesso.
