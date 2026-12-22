@@ -80,6 +80,10 @@ export function PortaoTermos({ children }) {
   const aceitar = useAceitarTermos();
   const [marcado, setMarcado] = useState(false);
 
+  /* Sem sinal a consulta fica pausada para sempre: deixa passar, como no
+     erro. Quem já usa o app no campo aceitou em algum acesso com sinal; e
+     quem não aceitou é pego no próximo. */
+  if (aceite.isPending && aceite.fetchStatus === 'paused') return children;
   if (aceite.isPending) {
     return <div className="grid min-h-dvh place-items-center"><Carregando texto="Abrindo…" /></div>;
   }

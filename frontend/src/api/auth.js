@@ -1,17 +1,51 @@
 import { supabase, mensagemDeErro } from '../lib/supabase.js';
 import { exec, rpc } from './cliente.js';
+import { ehFalhaDeRede } from '../lib/offline.js';
 
 const falhar = (erro) => {
   throw new Error(mensagemDeErro(erro));
 };
 
 export async function sessaoAtual() {
-  const { data } = await supabase.auth.getSession();
-  return data.session ?? null;
+  /* Sem sinal e com o token vencido, o getSession fica tentando renovar
+     (com espera crescente) antes de responder, e o app parava em "Abrindo
+     a escolinha…". Sem rede, nem tenta; com rede ruim, espera 4 s. */
+  if (!navigator.onLine) return (await sessaoValidaGuardada()) ?? sessaoGuardada();
+  const resposta = await Promise.race([
+    supabase.auth.getSession(),
+    new Promise((ok) => setTimeout(() => ok({ data: {}, error: new Error('Failed to fetch') }), 4000)),
+  ]);
+  const { data, error } = resposta;
+  if (data?.session) return data.session;
+  /* Sem sinal e com o token vencido (passa de uma hora parado), o
+     Supabase não consegue renovar e devolve sessão nula — mas não apaga
+     a sessão guardada. Sem isto, o professor que abre o app no campo
+     cairia no login, onde também não entra sem sinal. A sessão guardada
+     segura a tela; nenhuma consulta passa com ela até o sinal voltar, e
+     aí o próprio Supabase renova. */
+  if (error && ehFalhaDeRede(error)) return sessaoGuardada();
+  return null;
+}
+
+/* Token guardado ainda dentro da validade: é a sessão de verdade, sem
+   precisar de rede. */
+async function sessaoValidaGuardada() {
+  const s = sessaoGuardada();
+  return s?.expires_at && s.expires_at * 1000 > Date.now() ? s : null;
+}
+
+function sessaoGuardada() {
+  try {
+    const bruto = localStorage.getItem(supabase.auth.storageKey);
+    const s = bruto ? JSON.parse(bruto) : null;
+    return s?.user && s?.refresh_token ? s : null;
+  } catch {
+    return null;
+  }
 }
 
 export function aoMudarSessao(callback) {
-  const { data } = supabase.auth.onAuthStateChange((_evento, sessao) => callback(sessao));
+  const { data } = supabase.auth.onAuthStateChange((evento, sessao) => callback(sessao, evento));
   return () => data.subscription.unsubscribe();
 }
 

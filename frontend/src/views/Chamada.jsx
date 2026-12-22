@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Alerta, Barra, Btn, Erro, Esqueleto, Field, Foto, Panel, Select, Sheet, SheetFoot, Tag,
@@ -6,54 +6,19 @@ import {
 } from '../ui.jsx';
 import { PageHead } from '../Shell.jsx';
 import { useSessao } from '../estado/Sessao.jsx';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAcao, useAgenda, useChamada, useTreinosDaTurma } from '../hooks/dados.js';
+import { useOnline } from '../hooks/online.js';
+import {
+  apagarRascunho, assinarFila, ehFalhaDeRede, gravarRascunho, itemDaFila, lerFila, lerRascunho,
+  porNaFila, tirarDaFila,
+} from '../lib/offline.js';
 import * as apiChamada from '../api/chamada.js';
 import { ICONE_MARCA, MARCA_CURTA, MOTIVOS, ROTULO_MARCA } from '../lib/constantes.js';
 import { corFreq, dataCurta, diaDaSemana, hojeISO, hora, paraISO, primeiroNome } from '../lib/format.js';
 
-/* Rascunho da chamada.
-
-   Marcar 20 atletas leva minutos, e no meio disso o celular toca, chega
-   notificação, o dedo encosta numa aba de baixo. Antes, qualquer uma
-   dessas coisas apagava tudo sem avisar. Avisar não bastaria: quando o
-   iOS descarta a aba em segundo plano, não há diálogo que salve — só ter
-   guardado. Por isso o que está marcado fica no aparelho até a chamada
-   ser salva de verdade.
-
-   Uma semana de validade: rascunho de treino de mês passado é lixo. */
-const CHAVE_RASCUNHO = (treinoId) => `chamada:rascunho:${treinoId}`;
-const VALIDADE = 7 * 864e5;
-
-function lerRascunho(treinoId) {
-  try {
-    const bruto = localStorage.getItem(CHAVE_RASCUNHO(treinoId));
-    if (!bruto) return null;
-    const r = JSON.parse(bruto);
-    if (!r?.em || Date.now() - r.em > VALIDADE) {
-      localStorage.removeItem(CHAVE_RASCUNHO(treinoId));
-      return null;
-    }
-    return { marcas: r.marcas ?? {}, motivos: r.motivos ?? {} };
-  } catch {
-    return null; // aba anônima, storage cheio — seguir sem rascunho
-  }
-}
-
-function gravarRascunho(treinoId, marcas, motivos) {
-  try {
-    localStorage.setItem(
-      CHAVE_RASCUNHO(treinoId),
-      JSON.stringify({ marcas, motivos, em: Date.now() })
-    );
-  } catch { /* sem rascunho é pior, mas não pode derrubar a marcação */ }
-}
-
-function apagarRascunho(treinoId) {
-  try {
-    localStorage.removeItem(CHAVE_RASCUNHO(treinoId));
-  } catch { /* nada a fazer */ }
-}
-
+/* Rascunho e fila da chamada moram em lib/offline.js: o rascunho guarda
+   a marcação em andamento; a fila, a chamada salva sem sinal. */
 const BORDA = { P: 'border-l-ok', F: 'border-l-bad', J: 'border-l-warn', '': 'border-l-line' };
 const ATIVO = {
   P: 'bg-ok text-white border-ok',
@@ -74,6 +39,10 @@ function EscolherTreino() {
   const de = useMemo(() => paraISO(new Date(Date.now() - 21 * 864e5)), []);
   const ate = useMemo(() => paraISO(new Date(Date.now() + 7 * 864e5)), []);
   const agenda = useAgenda(de, ate);
+  const fila = useSyncExternalStore(assinarFila, lerFila);
+  const naFila = useMemo(() => new Set(fila.map((i) => i.treinoId)), [fila]);
+  const online = useOnline();
+  const cliente = useQueryClient();
 
   const hoje = hojeISO();
 
@@ -85,6 +54,18 @@ function EscolherTreino() {
       feitos: lista.filter((t) => t.status === 'realizado').reverse(),
     };
   }, [agenda.data, hoje]);
+
+  /* Com sinal, já deixa no aparelho a chamada dos treinos de hoje para
+     trás que estão esperando e dos próximos dois dias. É o que faz a
+     chamada abrir no campo: quem abre o app em casa sai com tudo pronto. */
+  useEffect(() => {
+    if (!online || !agenda.data) return;
+    const limite = paraISO(new Date(Date.now() + 2 * 864e5));
+    for (const t of agenda.data) {
+      if (t.status !== 'agendado' || t.data > limite) continue;
+      cliente.prefetchQuery({ queryKey: ['chamada', t.id], queryFn: () => apiChamada.abrir(t.id) });
+    }
+  }, [online, agenda.data, cliente]);
 
   const Item = ({ t, acento }) => (
     <li className="border-b border-line last:border-b-0">
@@ -106,7 +87,9 @@ function EscolherTreino() {
             {t.local ? ` · ${t.local}` : ''} · {t.elenco} atleta{t.elenco === 1 ? '' : 's'}
           </small>
         </div>
-        {t.status === 'realizado' ? (
+        {naFila.has(t.id) ? (
+          <Tag tom="warn">no celular</Tag>
+        ) : t.status === 'realizado' ? (
           <Tag tom="ok">{t.presentes}/{t.marcados} presentes</Tag>
         ) : (
           <Tag tom={acento}>{acento === 'bad' ? 'a marcar' : 'agendado'}</Tag>
@@ -124,7 +107,24 @@ function EscolherTreino() {
         <Btn variante="ghost" onClick={() => navegar('/agenda')}>Agendar treino</Btn>
       </PageHead>
 
-      {agenda.isPending ? (
+      {fila.length > 0 && (
+        <div className="mb-3.5">
+          <Alerta tom="warn">
+            {fila.length === 1 ? '1 chamada guardada' : `${fila.length} chamadas guardadas`} no
+            celular, esperando sinal. {online ? 'Enviando…' : 'Sobe sozinha quando a internet voltar.'}
+          </Alerta>
+        </div>
+      )}
+
+      {agenda.isPending && agenda.fetchStatus === 'paused' ? (
+        <Panel>
+          <Vazio
+            icone="📶"
+            titulo="Sem internet"
+            texto="Os treinos ainda não foram carregados neste celular. Abra o app uma vez com sinal antes de ir para o campo."
+          />
+        </Panel>
+      ) : agenda.isPending ? (
         <Esqueleto linhas={5} />
       ) : agenda.isError ? (
         <Erro erro={agenda.error} aoTentar={agenda.refetch} />
@@ -167,8 +167,11 @@ function EscolherTreino() {
 function Marcacao({ treinoId }) {
   const navegar = useNavigate();
   const toast = useToast();
-  const { gestor } = useSessao();
+  const { gestor, sessao } = useSessao();
   const consulta = useChamada(treinoId);
+  const online = useOnline();
+  const cliente = useQueryClient();
+  const [naFila, setNaFila] = useState(() => Boolean(itemDaFila(treinoId)));
 
   const [marcas, setMarcas] = useState({});
   const [motivos, setMotivos] = useState({});
@@ -182,6 +185,14 @@ function Marcacao({ treinoId }) {
      marcação interrompida, ele ganha do que veio do servidor. */
   useEffect(() => {
     if (!consulta.data || sujo) return;
+    /* Chamada guardada sem sinal ganha de tudo: é a última palavra do
+       professor sobre este treino, só ainda não chegou ao banco. */
+    const guardada = itemDaFila(treinoId);
+    if (guardada) {
+      setMarcas(guardada.marcas);
+      setMotivos(guardada.motivos);
+      return;
+    }
     const rascunho = lerRascunho(treinoId);
     if (rascunho) {
       setMarcas(rascunho.marcas);
@@ -211,10 +222,39 @@ function Marcacao({ treinoId }) {
   const salvar = useAcao(() => apiChamada.salvar(treinoId, marcas, motivos), {
     sucesso: () => {
       apagarRascunho(treinoId);
+      tirarDaFila(treinoId);
+      setNaFila(false);
       setSujo(false);
       setRecuperado(false);
     },
   });
+
+  /* Sem sinal, a chamada vai para a fila do aparelho e sobe sozinha
+     quando a internet voltar (useSincronizarChamadas, no Shell). Se nem
+     guardar der (storage cheio), o rascunho continua e o professor é
+     avisado — melhor saber agora do que descobrir que sumiu. */
+  const guardarNoCelular = () => {
+    const ok = porNaFila({
+      treinoId,
+      marcas,
+      motivos,
+      perfilId: sessao?.user?.id,
+      turma: treino.turma_nome,
+      data: treino.data,
+    });
+    if (!ok) {
+      setErro('Sem internet, e o celular não deixou guardar a chamada. Não feche esta tela: salve quando o sinal voltar.');
+      return;
+    }
+    apagarRascunho(treinoId);
+    setSujo(false);
+    setRecuperado(false);
+    setNaFila(true);
+    /* O treino aparece como "no celular" na lista sem esperar o banco. */
+    cliente.setQueryData(['chamada', treinoId], (d) => (d ? { ...d, marcas, motivos } : d));
+    toast(`Sem internet: chamada do ${treino.turma_nome} guardada no celular. Sobe sozinha quando o sinal voltar.`);
+    navegar('/chamada');
+  };
 
   /* Volta ao que está no banco e joga o rascunho fora. */
   const descartarRascunho = () => {
@@ -247,6 +287,19 @@ function Marcacao({ treinoId }) {
     };
   }, [elenco, marcas]);
 
+  if (consulta.isPending && consulta.fetchStatus === 'paused') {
+    return (
+      <Panel>
+        <Vazio
+          icone="📶"
+          titulo="Sem internet"
+          texto="Esta chamada ainda não foi aberta neste celular. Com sinal, abra a lista de chamadas uma vez: os treinos de hoje e dos próximos dias ficam guardados para marcar no campo."
+        >
+          <Btn variante="ghost" onClick={() => navegar('/chamada')}>Voltar</Btn>
+        </Vazio>
+      </Panel>
+    );
+  }
   if (consulta.isPending) return <Esqueleto linhas={8} />;
   if (consulta.isError) return <Erro erro={consulta.error} aoTentar={consulta.refetch} />;
 
@@ -298,12 +351,16 @@ function Marcacao({ treinoId }) {
       setErro(`Ainda faltam ${placar.naoMarcados} atleta${placar.naoMarcados > 1 ? 's' : ''} sem marcação.`);
       return;
     }
+    if (!online) {
+      guardarNoCelular();
+      return;
+    }
     salvar.mutate(undefined, {
       onSuccess: () => {
         toast(`Chamada do ${treino.turma_nome} salva · ${placar.p} de ${elenco.length} presentes`);
         navegar('/chamada');
       },
-      onError: (e) => setErro(e.message),
+      onError: (e) => (ehFalhaDeRede(e) ? guardarNoCelular() : setErro(e.message)),
     });
   };
 
@@ -320,6 +377,24 @@ function Marcacao({ treinoId }) {
           {treino.status === 'realizado' ? 'Salvar correção' : 'Salvar chamada'}
         </Btn>
       </PageHead>
+
+      {!online && (
+        <div className="mb-3.5">
+          <Alerta tom="warn">
+            Sem internet. Pode marcar normalmente: ao salvar, a chamada fica guardada no celular e
+            sobe sozinha quando o sinal voltar.
+          </Alerta>
+        </div>
+      )}
+
+      {naFila && !sujo && (
+        <div className="mb-3.5">
+          <Alerta tom="warn">
+            Esta chamada está guardada no celular, esperando sinal para subir. Dá para corrigir e
+            salvar de novo.
+          </Alerta>
+        </div>
+      )}
 
       {recuperado && (
         <div className="mb-3.5 flex flex-wrap items-center gap-3 rounded-xl border border-warn/40 bg-warn/10 px-4 py-3">

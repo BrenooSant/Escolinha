@@ -21,3 +21,10 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# O service worker não pode ficar preso em cache do navegador: é por ele
+# que o app descobre que existe versão nova.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

@@ -5,6 +5,7 @@ import { Crest } from './views/Login.jsx';
 import { criarEscolinha } from './api/auth.js';
 import { useSessao } from './estado/Sessao.jsx';
 import { usePainel } from './hooks/dados.js';
+import { useOnline, useSincronizarChamadas } from './hooks/online.js';
 import { iniciais } from './lib/format.js';
 
 /* ícones em traço, 24x24 — leves e nítidos em qualquer tela */
@@ -64,6 +65,8 @@ export default function Shell({ children }) {
   const { pathname } = useLocation();
   const { perfil, escolinha, escolinhas, gestor, trocarEscolinha, sair } = useSessao();
   const { data: resumo } = usePainel();
+  const online = useOnline();
+  useSincronizarChamadas();
 
   const menuVisivel = gestor ? MENU : MENU.filter((m) => !m.gestor);
   const ABAS = gestor ? ABAS_GESTOR : ABAS_PROFESSOR;
@@ -159,6 +162,11 @@ export default function Shell({ children }) {
 
       {/* ---------- conteúdo ---------- */}
       <main className="mx-auto w-full max-w-[1180px] px-4 pt-5 pb-28 sm:px-6 lg:px-8 lg:pt-7 lg:pb-16">
+        {!online && (
+          <p className="mb-4 rounded-lg bg-surface2 px-3 py-2 text-center text-xs text-ink2">
+            Sem internet · a chamada funciona e sobe depois; o resto pode estar desatualizado.
+          </p>
+        )}
         {children}
       </main>
 
