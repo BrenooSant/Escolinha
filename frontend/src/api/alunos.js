@@ -1,11 +1,13 @@
 import { supabase } from '../lib/supabase.js';
-import { exec, rpc } from './cliente.js';
+import { exec, rpc, todas } from './cliente.js';
 import { salvarDoAluno } from './cobranca.js';
 
 export async function listar(escolinhaId, { ativos = true } = {}) {
-  let q = supabase.from('vw_alunos').select('*').eq('escolinha_id', escolinhaId);
-  if (ativos !== null) q = q.eq('ativo', ativos);
-  return exec(q.order('nome'));
+  return todas(() => {
+    let q = supabase.from('vw_alunos').select('*').eq('escolinha_id', escolinhaId);
+    if (ativos !== null) q = q.eq('ativo', ativos);
+    return q.order('nome').order('id');
+  });
 }
 
 export async function obter(id) {

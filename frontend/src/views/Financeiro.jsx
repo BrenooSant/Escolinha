@@ -113,6 +113,8 @@ export default function Financeiro() {
   const turmas = useTurmas();
   const [novo, setNovo] = useState(false);
   const [editando, setEditando] = useState(null);
+  /* A soma usa o período inteiro; a lista mostra de 40 em 40. */
+  const [mostrados, setMostrados] = useState(40);
   const [apagando, setApagando] = useState(null);
 
   /* O caixa nasce no mês corrente, mas o professor precisa olhar para
@@ -278,8 +280,9 @@ export default function Financeiro() {
           {lancamentos.isPending ? (
             <Esqueleto linhas={5} />
           ) : lancamentos.data?.length ? (
+            <>
             <ul className="max-h-96 overflow-y-auto">
-              {lancamentos.data.slice(0, 40).map((l) => (
+              {lancamentos.data.slice(0, mostrados).map((l) => (
                 <li key={l.id} className="group flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
                   {/* mensalidade não se edita aqui: ela vem da baixa do pagamento */}
                   <button
@@ -309,6 +312,14 @@ export default function Financeiro() {
                 </li>
               ))}
             </ul>
+            {lancamentos.data.length > mostrados && (
+              <div className="border-t border-line p-3 text-center">
+                <Btn variante="ghost" onClick={() => setMostrados((n) => n + 40)}>
+                  Ver mais ({lancamentos.data.length - mostrados})
+                </Btn>
+              </div>
+            )}
+            </>
           ) : (
             <Vazio icone="🧾" titulo="Caixa vazio" texto="Registre aluguel do campo, compra de material e outras receitas.">
               <Btn variante="ghost" onClick={() => setNovo(true)}>+ Lançamento</Btn>

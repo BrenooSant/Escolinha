@@ -42,14 +42,10 @@ export async function emitir(mensalidadeId) {
   return invocar('nf-emitir', { mensalidade_id: mensalidadeId });
 }
 
-/* As notas de uma escolinha, para a tela de Cobranças mostrar a
-   situação ao lado da mensalidade. */
-export async function notas(escolinhaId) {
-  return exec(
-    supabase
-      .from('vw_notas_fiscais')
-      .select('*')
-      .eq('escolinha_id', escolinhaId)
-      .order('criada_em', { ascending: false })
-  );
+/* As notas de algumas mensalidades, para a ficha mostrar a situação ao
+   lado de cada uma. Pedir só as que a tela mostra: as da escolinha inteira
+   passam de 1000 em menos de um ano e eram cortadas sem aviso. */
+export async function notasDasMensalidades(ids) {
+  if (!ids?.length) return [];
+  return exec(supabase.from('vw_notas_fiscais').select('*').in('mensalidade_id', ids));
 }

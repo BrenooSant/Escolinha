@@ -1,8 +1,8 @@
 import { supabase } from '../lib/supabase.js';
-import { exec, rpc } from './cliente.js';
+import { exec, rpc, todas } from './cliente.js';
 
 export async function periodo(escolinhaId, de, ate) {
-  return exec(
+  return todas(() =>
     supabase
       .from('vw_treinos')
       .select('*')
@@ -11,6 +11,7 @@ export async function periodo(escolinhaId, de, ate) {
       .lte('data', ate)
       .order('data')
       .order('hora')
+      .order('id')
   );
 }
 
