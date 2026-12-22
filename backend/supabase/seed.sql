@@ -176,6 +176,20 @@ begin
   update mensalidades set status = 'paga', pago_em = vencimento, metodo = 'pix'
    where escolinha_id = v_escolinha and competencia < v_comp;
 
+  -- quem está em atraso deixa em aberto o que venceu nos últimos
+  -- (dias + 30) dias: sempre cai ao menos um vencimento nessa janela, e
+  -- cada mensalidade mantém o vencimento do próprio mês. Antes o seed
+  -- sobrescrevia o vencimento com "hoje - dias", e a mensalidade de
+  -- outubro aparecia vencendo em setembro. Vem antes do caixa, para o
+  -- que voltou a ficar em aberto não virar entrada.
+  update mensalidades m
+     set status = 'aberta', pago_em = null, metodo = null
+   from _seed_pesos p
+   where m.aluno_id = p.aluno and p.cobranca = 'atraso'
+     and m.competencia < v_comp
+     and m.vencimento < current_date
+     and m.vencimento >= current_date - (p.dias + 30);
+
   insert into lancamentos (escolinha_id, descricao, tipo, valor_centavos, data, categoria, mensalidade_id)
   select m.escolinha_id,
          'Mensalidade ' || al.nome || ' · ' || to_char(m.competencia, 'MM/YYYY'),
@@ -189,11 +203,6 @@ begin
      set status = 'paga', pago_em = current_date - 3, metodo = 'pix'
    from _seed_pesos p
    where m.aluno_id = p.aluno and m.competencia = v_comp and p.cobranca = 'pago';
-
-  update mensalidades m
-     set vencimento = current_date - p.dias
-   from _seed_pesos p
-   where m.aluno_id = p.aluno and m.competencia = v_comp and p.cobranca = 'atraso';
 
   insert into lancamentos (escolinha_id, descricao, tipo, valor_centavos, data, categoria, mensalidade_id)
   select m.escolinha_id,
