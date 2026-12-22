@@ -94,7 +94,7 @@ export default function Alunos() {
             <input
               value={termo}
               onChange={(e) => setTermo(e.target.value)}
-              placeholder="Buscar atleta, responsável ou número..."
+              placeholder="Nome ou número"
               aria-label="Buscar atleta ou responsável"
               className="w-full rounded-lg border border-line bg-surface py-2 pr-3 pl-8 text-ink placeholder:text-ink3"
             />
