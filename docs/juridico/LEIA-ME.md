@@ -14,10 +14,9 @@ responde perante eles é a escolinha, não a plataforma.
 
 ## Antes de publicar
 
-1. **Preencha `frontend/src/lib/juridico.js`** (`PLATAFORMA`): nome da
-   plataforma, quem é o titular (pessoa física ou CNPJ), documento, e-mail,
-   suporte, foro e data de início. Enquanto não preencher, os textos mostram
-   os colchetes, de propósito.
+1. **Dados da plataforma** (`PLATAFORMA` em `frontend/src/lib/juridico.js`):
+   preenchidos. O CPF aparece mascarado de propósito, porque os textos são
+   públicos.
 2. **Isto é uma minuta, não parecer jurídico.** Foi escrita a partir da LGPD,
    do Marco Civil, do ECA, do Código Civil, do CTN e das resoluções da ANPD
    vigentes até meados de 2026, e do que o sistema faz de fato. Quando houver
@@ -31,12 +30,11 @@ responde perante eles é a escolinha, não a plataforma.
 Feitos: imagem desmarcada, aviso de saúde, aceite no cadastro e no primeiro
 acesso, aviso nas três páginas públicas. Pendentes:
 
-- **Registros de acesso por 6 meses.** O Marco Civil (art. 15) obriga o
-  provedor de aplicação **constituído como pessoa jurídica** a guardá-los
-  por 6 meses. O plano gratuito do Supabase guarda os logs por pouco tempo.
-  Se a plataforma for operada por CNPJ, é preciso guardar esses registros
-  (exportando os logs, ou pelo plano pago); se for pessoa física, ajuste a
-  frase da Política.
+- **Registros de acesso por 6 meses.** O Marco Civil (art. 15) obriga só o
+  provedor **constituído como pessoa jurídica**. Hoje a plataforma é operada
+  por pessoa física (CPF), e a Política diz isso. Se abrir CNPJ, passe a
+  guardar os registros por 6 meses (exportando os logs, ou pelo plano pago)
+  e volte a frase da Política.
 - (Recomendado) **Fontes servidas pelo próprio site**, em vez do Google Fonts,
   para o IP dos pais não ir ao Google sem necessidade. Se continuar com o
   Google, o aviso já menciona.
