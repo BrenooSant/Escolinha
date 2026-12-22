@@ -1,16 +1,18 @@
 import { supabase } from '../lib/supabase.js';
-import { exec, rpc } from './cliente.js';
+import { exec, rpc, todas } from './cliente.js';
 
 /* ---------- gestor ---------- */
 
+/* Inteiro: a tela filtra por etapa e busca no navegador. Com o antigo
+   limite de 500, um lead mais antigo sumia da busca sem aviso. */
 export async function listar(escolinhaId) {
-  return exec(
+  return todas(() =>
     supabase
       .from('leads')
       .select('*, turma:turmas(id, nome)')
       .eq('escolinha_id', escolinhaId)
       .order('criado_em', { ascending: false })
-      .limit(500)
+      .order('id')
   );
 }
 

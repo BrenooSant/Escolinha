@@ -1,7 +1,7 @@
 /* Hooks de dados — react-query cuidando de cache, carregamento e
    revalidação. A convenção da chave é ['assunto', escolinhaId, ...],
    assim `invalidar(escolinha)` limpa tudo de uma escolinha só. */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSessao } from '../estado/Sessao.jsx';
 import * as apiEscolinha from '../api/escolinha.js';
 import * as apiTurmas from '../api/turmas.js';
@@ -75,11 +75,13 @@ export function useTreinosDaTurma(turmaId, ate) {
 
 /* Fila e modelos de mensagem. A chave leva a escolinha, então o
    invalidar de useAcao já alcança as duas sem lista especial. */
-export function useFilaMensagens(status = 'pendente') {
+export function useFilaMensagens(status = 'pendente', limite = null) {
   const { escolinhaId } = useSessao();
   return useQuery({
-    queryKey: ['fila-mensagens', escolinhaId, status],
-    queryFn: () => apiMensagens.fila(escolinhaId, { status }),
+    queryKey: ['fila-mensagens', escolinhaId, status, limite],
+    queryFn: () => apiMensagens.fila(escolinhaId, { status, limite }),
+    /* "Ver mais" troca a chave: sem isto a lista some e vira esqueleto. */
+    placeholderData: keepPreviousData,
     ...ativo(escolinhaId),
   });
 }
@@ -123,12 +125,12 @@ export function useConfigFiscal() {
   });
 }
 
-export function useNotasFiscais() {
+export function useNotasFiscais(mensalidadeIds = []) {
   const { escolinhaId } = useSessao();
   return useQuery({
-    queryKey: ['notas-fiscais', escolinhaId],
-    queryFn: () => apiFiscal.notas(escolinhaId),
-    ...ativo(escolinhaId),
+    queryKey: ['notas-fiscais', escolinhaId, mensalidadeIds.join(',')],
+    queryFn: () => apiFiscal.notasDasMensalidades(mensalidadeIds),
+    ...ativo(escolinhaId && mensalidadeIds.length ? escolinhaId : null),
   });
 }
 

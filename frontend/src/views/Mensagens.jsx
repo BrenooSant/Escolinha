@@ -10,6 +10,8 @@ import * as apiMensagens from '../api/mensagens.js';
 import { ROTULO_TIPO, TOM_TIPO, origemDoSite, textoFinal } from '../lib/mensagens.js';
 import { dataBR, linkWhatsApp, primeiroNome } from '../lib/format.js';
 
+const POR_VEZ = 50;
+
 const ABAS = ['Para enviar', 'Enviadas', 'Modelos'];
 
 /* A fila é montada pelo banco de manhã; aqui o gestor só revisa e
@@ -22,8 +24,10 @@ export default function Mensagens() {
   const [aba, setAba] = useState('Para enviar');
   const [aberta, setAberta] = useState(null);
 
+  /* Pendentes vêm todas; enviadas são histórico, de 50 em 50. */
+  const [verEnviadas, setVerEnviadas] = useState(POR_VEZ);
   const pendentes = useFilaMensagens('pendente');
-  const enviadas = useFilaMensagens('enviada');
+  const enviadas = useFilaMensagens('enviada', verEnviadas);
 
   const montar = useAcao(() => apiMensagens.montarAgora(escolinhaId), {
     sucesso: (n) =>
@@ -84,6 +88,17 @@ export default function Mensagens() {
               <Linha key={m.id} m={m} enviada={aba === 'Enviadas'} onAbrir={() => setAberta(m)} />
             ))}
           </ul>
+          {aba === 'Enviadas' && lista.length >= verEnviadas && (
+            <div className="border-t border-line p-3 text-center">
+              <Btn
+                variante="ghost"
+                onClick={() => setVerEnviadas((n) => n + POR_VEZ)}
+                carregando={enviadas.isFetching}
+              >
+                Ver mais
+              </Btn>
+            </div>
+          )}
         </Panel>
       )}
 

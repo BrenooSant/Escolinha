@@ -572,10 +572,10 @@ function AbaMensalidades({ aluno, onNovaAvulsa, onCancelar }) {
   const { escolinha } = useSessao();
   const consulta = useMensalidadesDoAluno(aluno.id);
 
-  /* Nota fiscal: as duas consultas são por escolinha e o react-query
-     deduplica, então pedir aqui não multiplica chamada por linha. */
+  /* Nota fiscal: uma consulta para as mensalidades que a aba mostra, não
+     uma por linha. */
   const fiscal = useSituacaoFiscal();
-  const notas = useNotasFiscais();
+  const notas = useNotasFiscais((consulta.data ?? []).map((m) => m.id));
   const notaDe = (id) => (notas.data ?? []).find((n) => n.mensalidade_id === id);
 
   const baixar = useAcao((id) => apiFinanceiro.registrarPagamento(id), {

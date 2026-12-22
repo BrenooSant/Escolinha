@@ -1,13 +1,19 @@
 import { supabase } from '../lib/supabase.js';
-import { exec, rpc } from './cliente.js';
+import { exec, rpc, todas } from './cliente.js';
 
 /* Fila e modelos são do gestor, pela RLS: a mensagem carrega valor de
    mensalidade e telefone de responsável. */
 
-export async function fila(escolinhaId, { status = 'pendente', limite = 200 } = {}) {
-  let q = supabase.from('vw_fila_mensagens').select('*').eq('escolinha_id', escolinhaId);
-  if (status) q = q.eq('status', status);
-  return exec(q.order('agendada_para', { ascending: false }).order('criado_em').limit(limite));
+/* Sem `limite`, vem a fila inteira: é o caso das pendentes, que o gestor
+   precisa ver todas. As enviadas são histórico e crescem para sempre — a
+   tela pede um tanto e mostra "Ver mais". */
+export async function fila(escolinhaId, { status = 'pendente', limite = null } = {}) {
+  const montar = () => {
+    let q = supabase.from('vw_fila_mensagens').select('*').eq('escolinha_id', escolinhaId);
+    if (status) q = q.eq('status', status);
+    return q.order('agendada_para', { ascending: false }).order('criado_em').order('id');
+  };
+  return limite ? exec(montar().limit(limite)) : todas(montar);
 }
 
 export async function modelos(escolinhaId) {

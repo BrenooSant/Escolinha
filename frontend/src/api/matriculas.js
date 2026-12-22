@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase.js';
-import { exec, rpc } from './cliente.js';
+import { exec, rpc, todas } from './cliente.js';
 
 /* ---------- lado público: sem login, só as duas RPC liberadas ---------- */
 
@@ -14,13 +14,14 @@ export async function enviarFicha(codigo, dados) {
 /* ---------- lado do professor ---------- */
 
 export async function pendentes(escolinhaId) {
-  return exec(
+  return todas(() =>
     supabase
       .from('pre_matriculas')
       .select('*, turma:turmas(id, nome)')
       .eq('escolinha_id', escolinhaId)
       .eq('status', 'pendente')
       .order('enviada_em', { ascending: false })
+      .order('id')
   );
 }
 

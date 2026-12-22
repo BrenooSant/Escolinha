@@ -1,16 +1,18 @@
 import { supabase } from '../lib/supabase.js';
-import { exec, rpc } from './cliente.js';
+import { exec, rpc, todas } from './cliente.js';
 
 export async function mensalidades(escolinhaId, { competencia, status } = {}) {
-  let q = supabase.from('vw_mensalidades').select('*').eq('escolinha_id', escolinhaId);
-  if (competencia) q = q.eq('competencia', competencia);
-  if (status) q = q.eq('status', status);
-  return exec(q.order('vencimento'));
+  return todas(() => {
+    let q = supabase.from('vw_mensalidades').select('*').eq('escolinha_id', escolinhaId);
+    if (competencia) q = q.eq('competencia', competencia);
+    if (status) q = q.eq('status', status);
+    return q.order('vencimento').order('id');
+  });
 }
 
 /* Vencidas de qualquer mês — é o que a tela de cobrança mostra. */
 export async function emAtraso(escolinhaId) {
-  const linhas = await exec(
+  return todas(() =>
     supabase
       .from('vw_mensalidades')
       .select('*')
@@ -18,8 +20,8 @@ export async function emAtraso(escolinhaId) {
       .eq('status', 'aberta')
       .lt('vencimento', new Date().toISOString().slice(0, 10))
       .order('vencimento')
+      .order('id')
   );
-  return linhas ?? [];
 }
 
 export async function gerarDoMes(escolinhaId, competencia = null) {
@@ -58,22 +60,27 @@ export async function registrarLembrete(escolinhaId, mensalidadeId, mensagem) {
 }
 
 /* O caixa: só o que foi pago ou recebido. Conta pendente mora em contas(). */
-export async function lancamentos(escolinhaId, { de, ate, limite = 200 } = {}) {
-  let q = supabase.from('lancamentos').select('*').eq('escolinha_id', escolinhaId).eq('pago', true);
-  if (de) q = q.gte('data', de);
-  if (ate) q = q.lte('data', ate);
-  return exec(q.order('data', { ascending: false }).limit(limite));
+export async function lancamentos(escolinhaId, { de, ate } = {}) {
+  /* Inteiro: os cartões somam e o CSV exporta o período todo. Com o
+     antigo limite de 200, um mês movimentado somava só os 200 últimos. */
+  return todas(() => {
+    let q = supabase.from('lancamentos').select('*').eq('escolinha_id', escolinhaId).eq('pago', true);
+    if (de) q = q.gte('data', de);
+    if (ate) q = q.lte('data', ate);
+    return q.order('data', { ascending: false }).order('id');
+  });
 }
 
 /* Contas a pagar e a receber ainda pendentes, da que vence antes. */
 export async function contas(escolinhaId) {
-  return exec(
+  return todas(() =>
     supabase
       .from('lancamentos')
       .select('*')
       .eq('escolinha_id', escolinhaId)
       .eq('pago', false)
       .order('vencimento')
+      .order('id')
   );
 }
 
@@ -111,7 +118,7 @@ export async function doAluno(alunoId, limite = 12) {
 
 /* O responsável avisou que pagou e ainda não foi confirmado. */
 export async function avisados(escolinhaId) {
-  return exec(
+  return todas(() =>
     supabase
       .from('vw_mensalidades')
       .select('*')
@@ -119,6 +126,7 @@ export async function avisados(escolinhaId) {
       .eq('status', 'aberta')
       .not('avisado_em', 'is', null)
       .order('avisado_em', { ascending: false })
+      .order('id')
   );
 }
 
