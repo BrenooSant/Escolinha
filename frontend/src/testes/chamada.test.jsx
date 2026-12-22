@@ -212,3 +212,76 @@ describe('chamada com atleta bloqueado', () => {
     expect(botaoPresente('Davi Devedor')).toHaveAttribute('aria-pressed', 'true');
   });
 });
+
+/* Sem internet: a chamada salva no campo vai para a fila do aparelho
+   em vez de se perder, e só recusa de verdade do banco aparece como erro. */
+describe('chamada sem internet', () => {
+  let offline;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sessaoFalsa.gestor = false;
+    localStorage.clear();
+    offline = false;
+    vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => !offline);
+  });
+
+  const marcarESalvar = async () => {
+    await screen.findByText('Enzo Prado');
+    await userEvent.click(botaoPresente('Enzo Prado'));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar chamada' }));
+  };
+  const fila = () => JSON.parse(localStorage.getItem('chamada:fila') ?? '[]');
+
+  it('sem sinal, guarda no celular sem tentar o servidor', async () => {
+    offline = true;
+    responder('avisar', [atleta('a1', 'Enzo Prado')]);
+    montar();
+
+    expect(await screen.findByText(/Pode marcar normalmente/)).toBeInTheDocument();
+    await marcarESalvar();
+
+    expect(apiChamada.salvar).not.toHaveBeenCalled();
+    expect(fila()).toEqual([
+      expect.objectContaining({ treinoId: 't1', marcas: { a1: 'P' }, perfilId: 'u1', turma: 'Sub-11' }),
+    ]);
+    // o aviso de que ficou no celular (toast) — e a lista volta com o treino guardado
+    expect((await screen.findAllByText(/guardada no celular/)).length).toBeGreaterThan(0);
+  });
+
+  it('com Wi-Fi sem saída, a falha de rede também vai para a fila', async () => {
+    responder('avisar', [atleta('a1', 'Enzo Prado')]);
+    apiChamada.salvar.mockRejectedValue(
+      Object.assign(new Error('Sem conexão com o servidor. Confira a internet.'), {
+        original: { message: 'TypeError: Failed to fetch' },
+      })
+    );
+    montar();
+    await marcarESalvar();
+
+    await waitFor(() => expect(fila()).toHaveLength(1));
+    expect(screen.queryByText(/Sem conexão com o servidor/)).not.toBeInTheDocument();
+  });
+
+  it('recusa do banco não vai para a fila: aparece como erro', async () => {
+    responder('avisar', [atleta('a1', 'Enzo Prado')]);
+    apiChamada.salvar.mockRejectedValue(new Error('Enzo está com mensalidade em atraso'));
+    montar();
+    await marcarESalvar();
+
+    expect(await screen.findByText('Enzo está com mensalidade em atraso')).toBeInTheDocument();
+    expect(fila()).toHaveLength(0);
+  });
+
+  it('reabrir o treino guardado mostra as marcas da fila', async () => {
+    localStorage.setItem('chamada:fila', JSON.stringify([
+      { treinoId: 't1', marcas: { a1: 'F' }, motivos: {}, perfilId: 'u1', turma: 'Sub-11', data: '2026-09-23', em: 1 },
+    ]));
+    responder('avisar', [atleta('a1', 'Enzo Prado')]);
+    montar();
+
+    await screen.findByText('Enzo Prado');
+    expect(screen.getByText(/está guardada no celular/)).toBeInTheDocument();
+    const linha = screen.getByText('Enzo Prado').closest('li');
+    expect(within(linha).getByRole('button', { name: /^Falta: Enzo Prado/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+});

@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { configurado } from '../lib/supabase.js';
 import * as apiAuth from '../api/auth.js';
 import { minhasEscolinhas } from '../api/escolinha.js';
+import { contextoGuardado, ehFalhaDeRede, esquecerContexto, guardarContexto } from '../lib/offline.js';
+import { limparCacheLocal } from '../lib/cacheLocal.js';
 
 const Ctx = createContext(null);
 export const useSessao = () => useContext(Ctx);
@@ -23,12 +25,9 @@ export function ProvedorSessao({ children }) {
      a segunda — e o professor cai em "crie a sua escolinha" com a
      escolinha dele já existindo no banco. */
   const carga = useRef(0);
+  const [semSinal, setSemSinal] = useState(false);
 
-  const carregarContexto = useCallback(async () => {
-    const minha = ++carga.current;
-    const [p, lista] = await Promise.all([apiAuth.meuPerfil(), minhasEscolinhas()]);
-    if (minha !== carga.current) return; // chegou atrasada: já há resposta mais nova
-
+  const aplicar = useCallback((p, lista) => {
     setPerfil(p);
     setEscolinhas(lista);
 
@@ -42,6 +41,44 @@ export function ProvedorSessao({ children }) {
     });
   }, []);
 
+  /* Sem sinal, vale o que foi carregado na última vez com sinal, desde
+     que seja da mesma pessoa. Sem isto o app abria no campo com lista
+     de escolinhas vazia — e mandava o professor criar uma. */
+  const carregarContexto = useCallback(async (s) => {
+    const minha = ++carga.current;
+    /* Sem rede nenhuma, nem tenta: cada pedido esperaria o Supabase
+       desistir de renovar o token. Vai direto ao que ficou guardado. */
+    const guardadoJa = !navigator.onLine && s?.user ? contextoGuardado(s.user.id) : null;
+    if (guardadoJa) {
+      setSemSinal(true);
+      aplicar(guardadoJa.perfil, guardadoJa.escolinhas);
+      return;
+    }
+    try {
+      const [p, lista] = await Promise.all([apiAuth.meuPerfil(), minhasEscolinhas()]);
+      if (minha !== carga.current) return; // chegou atrasada: já há resposta mais nova
+      // perfil nulo com lista vazia é o getUser sem rede, não conta nova
+      if (!p && s?.user && !navigator.onLine) throw new Error('Failed to fetch');
+      setSemSinal(false);
+      if (p?.id) guardarContexto(p.id, p, lista);
+      aplicar(p, lista);
+    } catch (e) {
+      if (minha !== carga.current) return;
+      const guardado = s?.user && ehFalhaDeRede(e) ? contextoGuardado(s.user.id) : null;
+      if (!guardado) throw e;
+      setSemSinal(true);
+      aplicar(guardado.perfil, guardado.escolinhas);
+    }
+  }, [aplicar]);
+
+  /* Sinal de volta: recarrega o contexto de verdade. */
+  useEffect(() => {
+    if (!semSinal) return;
+    const voltou = () => carregarContexto(sessao).catch(() => {});
+    window.addEventListener('online', voltou);
+    return () => window.removeEventListener('online', voltou);
+  }, [semSinal, sessao, carregarContexto]);
+
   useEffect(() => {
     if (!configurado) {
       setCarregando(false);
@@ -53,20 +90,31 @@ export function ProvedorSessao({ children }) {
     apiAuth.sessaoAtual().then(async (s) => {
       if (!vivo) return;
       setSessao(s);
-      if (s) await carregarContexto().catch(() => {});
+      if (s) await carregarContexto(s).catch(() => {});
       if (vivo) setCarregando(false);
     });
 
-    return apiAuth.aoMudarSessao(async (s) => {
+    return apiAuth.aoMudarSessao(async (s, evento) => {
       if (!vivo) return;
+      /* Sessão nula só é saída quando é SIGNED_OUT. Sem sinal e com o
+         token vencido, o INITIAL_SESSION chega nulo — tratar como logout
+         apagaria a chamada guardada e jogaria o professor no login no
+         meio do campo. A sessão de partida é a de sessaoAtual(). */
+      if (!s && evento !== 'SIGNED_OUT') {
+        if (vivo) setCarregando(false);
+        return;
+      }
       setSessao(s);
       if (s) {
-        await carregarContexto().catch(() => {});
+        await carregarContexto(s).catch(() => {});
       } else {
         setPerfil(null);
         setEscolinhas([]);
         setEscolinhaId(null);
         localStorage.removeItem(CHAVE_ESCOLINHA);
+        // celular emprestado: o próximo a entrar não herda o que estava guardado
+        esquecerContexto();
+        limparCacheLocal();
       }
       if (vivo) setCarregando(false);
     });
@@ -95,10 +143,11 @@ export function ProvedorSessao({ children }) {
          aqui é para não mostrar tela que só daria erro ou zero. */
       gestor: escolinha?.papel === 'dono',
       trocarEscolinha,
-      recarregar: carregarContexto,
+      semSinal,
+      recarregar: () => carregarContexto(sessao),
       sair: () => apiAuth.sair(),
     }),
-    [carregando, sessao, perfil, escolinhas, escolinha, escolinhaId, trocarEscolinha, carregarContexto]
+    [carregando, sessao, perfil, escolinhas, escolinha, escolinhaId, trocarEscolinha, semSinal, carregarContexto]
   );
 
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;

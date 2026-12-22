@@ -71,6 +71,19 @@ views/*.jsx  →  hooks/dados.js  →  api/*.js  →  api/cliente.js  →  Supab
   `bg-badbg`) definidos em `index.css` com variantes claro/escuro. **Não use
   cor literal do Tailwind** (`bg-green-600`) — quebra o modo escuro.
 
+### Chamada sem internet
+
+A chamada funciona sem sinal, porque é no campo que o sinal some.
+`public/sw.js` guarda a página e os arquivos do build para o app abrir
+offline (só em produção). `lib/cacheLocal.js` persiste no aparelho as
+consultas da chamada (`agenda`, `chamada`, `treinos-turma`, `turmas`) e
+nada mais; o logout limpa. `lib/offline.js` tem a fila: chamada salva sem
+sinal vai para o localStorage e `useSincronizarChamadas` (no `Shell`) sobe
+quando a rede volta. Falha de rede fica na fila; recusa do banco sai dela
+e volta como rascunho. Consulta nova que precise funcionar sem sinal entra
+em `GUARDAR_NO_APARELHO`, e tela que espera dado tem de tratar
+`fetchStatus === 'paused'` — senão fica no esqueleto para sempre.
+
 ### Roteamento
 
 `HashRouter`, e isso é permanente: os links de matrícula já entregues aos pais
