@@ -99,12 +99,15 @@ jobs:
           done
           echo 'as Edge Functions não subiram'; tail -30 /tmp/serve.log; exit 1
 
-      - name: Testes do pagamento, da nota fiscal e dos limites públicos
+      - name: Testes do pagamento, da nota fiscal, dos limites públicos e das rotinas
         working-directory: backend/testes
         run: |
           CHAVE=$(supabase --workdir .. status -o json \
             | jq -r '.ANON_KEY // .PUBLISHABLE_KEY // empty')
           if [ -z "$CHAVE" ]; then echo 'não achei a chave local'; exit 1; fi
           npm ci
+          # BANCO_URL: as rotinas do pg_cron não passam pela API, e o teste
+          # delas só roda contra um Postgres local
           SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY="$CHAVE" \
-            npx vitest run asaas.test.js nota-fiscal.test.js matricula.test.js leads.test.js
+          BANCO_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+            npx vitest run asaas.test.js nota-fiscal.test.js matricula.test.js leads.test.js rotinas.test.js

@@ -145,6 +145,12 @@ Os testes do Asaas exigem o Supabase local, o **Asaas de mentira**
 servidas apontando para ele (`npm run funcoes:servir`). Sem os três, são
 pulados.
 
+As rotinas do pg_cron (`rodar_rotina`) não passam pela API, nem para o
+gestor: `rotinas.test.js` fala direto com o Postgres e só roda com
+`BANCO_URL` apontando para um banco **local** (o job do Asaas no CI passa
+`postgresql://postgres:postgres@127.0.0.1:54322/postgres`), porque roda a
+rotina para todas as escolinhas do banco.
+
 A pegadinha: as Edge Functions rodam **em container**, então para elas este
 computador é `host.docker.internal`, não `127.0.0.1` — que lá dentro é o
 loopback do próprio container e recusa a conexão. `backend/testes/funcoes.env`
