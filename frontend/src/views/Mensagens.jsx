@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Alerta, Btn, Chips, Erro, Esqueleto, Field, Panel, Select, Sheet, SheetFoot, Tag, Textarea,
+  Alerta, Btn, Chips, Espera, Field, Panel, Select, Sheet, SheetFoot, Tag, Textarea,
   Vazio, useToast,
 } from '../ui.jsx';
 import { PageHead } from '../Shell.jsx';
@@ -47,8 +47,10 @@ export default function Mensagens() {
       <PageHead
         titulo="Mensagens"
         sub={
-          pendentes.isPending
-            ? 'carregando…'
+          pendentes.data === undefined
+            ? pendentes.isError || pendentes.fetchStatus === 'paused'
+              ? 'Fila indisponível agora.'
+              : 'carregando…'
             : nPendentes > 0
               ? `${nPendentes} mensagem${nPendentes > 1 ? 's' : ''} esperando para sair`
               : 'Nenhuma mensagem esperando. A fila do dia é montada toda manhã.'
@@ -63,10 +65,8 @@ export default function Mensagens() {
 
       {aba === 'Modelos' ? (
         <Modelos />
-      ) : consulta.isPending ? (
-        <Esqueleto linhas={5} />
-      ) : consulta.isError ? (
-        <Erro erro={consulta.error} aoTentar={consulta.refetch} />
+      ) : consulta.data === undefined ? (
+        <Espera de={consulta} linhas={5} />
       ) : lista.length === 0 ? (
         <Panel>
           <Vazio
@@ -144,7 +144,7 @@ function Revisar({ m, onFechar }) {
        precisa ser o que o responsável recebeu, não o do modelo. */
     if (texto !== textoFinal(m, origemDoSite())) await apiMensagens.salvarTexto(m.id, texto);
     return apiMensagens.marcarEnviada(m.id);
-  });
+  }, { silencioso: true });
 
   const dispensar = useAcao(() => apiMensagens.dispensar(m.id), {
     sucesso: () => { toast('Mensagem dispensada'); onFechar(); },
@@ -214,8 +214,7 @@ const CAMPOS = '{{aluno}} · {{responsavel}} · {{escolinha}} · {{turma}} · {{
 function Modelos() {
   const consulta = useModelosMensagem();
 
-  if (consulta.isPending) return <Esqueleto linhas={6} />;
-  if (consulta.isError) return <Erro erro={consulta.error} aoTentar={consulta.refetch} />;
+  if (consulta.data === undefined) return <Espera de={consulta} linhas={6} />;
 
   return (
     <div className="space-y-4">
@@ -236,7 +235,7 @@ function Modelo({ m }) {
 
   const salvar = useAcao(
     ({ escolinhaId }) => apiMensagens.salvarModelo(escolinhaId, m.tipo, { texto, ativo, dias }),
-    { sucesso: () => toast(`${ROTULO_TIPO[m.tipo]} salvo`) }
+    { silencioso: true, sucesso: () => toast(`${ROTULO_TIPO[m.tipo]} salvo`) }
   );
 
   const enviar = (e) => {

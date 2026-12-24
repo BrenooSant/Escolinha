@@ -1,29 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Alerta, Btn, Carregando, Field, Input, Select, Textarea } from '../ui.jsx';
-import { escolinhaPorCodigo } from '../api/matriculas.js';
+import { Alerta, Btn, Carregando, Erro, Field, Input, Select, Textarea } from '../ui.jsx';
 import { registrarInteresse } from '../api/leads.js';
 import { mascaraTelefone } from '../lib/format.js';
-import { Moldura } from './Matricula.jsx';
+import { Moldura, useEscolinhaDoLink } from './Matricula.jsx';
 
 /* "Quero uma aula experimental": o formulário curto da bio do Instagram.
    Três campos e pronto — quem quer conhecer não preenche ficha. Vira um
    lead no funil do gestor, para retornar no mesmo dia. */
 export default function Interesse() {
   const { codigo } = useParams();
-  const [escolinha, setEscolinha] = useState(undefined);
+  const { escolinha, falha, tentarDeNovo } = useEscolinhaDoLink(codigo);
   const [telefone, setTelefone] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState(null);
   const [pronto, setPronto] = useState(false);
-
-  useEffect(() => {
-    let vivo = true;
-    escolinhaPorCodigo(codigo)
-      .then((e) => vivo && setEscolinha(e ?? null))
-      .catch(() => vivo && setEscolinha(null));
-    return () => { vivo = false; };
-  }, [codigo]);
 
   const enviar = async (e) => {
     e.preventDefault();
@@ -49,6 +40,14 @@ export default function Interesse() {
     }
   };
 
+  if (falha) {
+    return (
+      <Moldura titulo="Aula experimental" rotulo="Aula experimental">
+        <Erro erro={falha} aoTentar={tentarDeNovo} />
+      </Moldura>
+    );
+  }
+
   if (escolinha === undefined) {
     return <div className="grid min-h-dvh place-items-center"><Carregando texto="Abrindo…" /></div>;
   }
@@ -69,7 +68,7 @@ export default function Interesse() {
 
   if (pronto) {
     return (
-      <Moldura titulo={escolinha.nome} rotulo="Aula experimental">
+      <Moldura titulo={escolinha.nome} rotulo="Aula experimental" escolinha={escolinha}>
         <div className="p-6 text-center">
           <span className="mb-3 block text-3xl" aria-hidden="true">⚽</span>
           <b className="block text-lg">Pedido recebido!</b>

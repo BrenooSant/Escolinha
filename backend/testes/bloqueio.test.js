@@ -192,7 +192,11 @@ describe.skipIf(!configurado)('bloqueio por inadimplência', () => {
       const { data: antes } = await gestor.rpc('alunos_bloqueados', { p_escolinha: esc.id });
       expect(antes).toEqual([devendo.id]);
 
-      await gestor.from('mensalidades').update({ status: 'paga' }).eq('aluno_id', devendo.id);
+      // 'paga' direto na tabela é recusado: a baixa passa pelo caixa
+      const { data: devidas } = await gestor.from('mensalidades').select('id').eq('aluno_id', devendo.id);
+      for (const m of devidas) {
+        await gestor.rpc('registrar_pagamento', { p_mensalidade: m.id, p_metodo: 'pix' });
+      }
 
       const { data: depois } = await gestor.rpc('alunos_bloqueados', { p_escolinha: esc.id });
       expect(depois).toEqual([]);
@@ -200,7 +204,9 @@ describe.skipIf(!configurado)('bloqueio por inadimplência', () => {
       const { error } = await chamar(professor, treino.id, presente(devendo.id));
       expect(error).toBeNull();
 
-      await gestor.from('mensalidades').update({ status: 'aberta' }).eq('aluno_id', devendo.id);
+      for (const m of devidas) {
+        await gestor.rpc('estornar_pagamento', { p_mensalidade: m.id });
+      }
     });
   });
 

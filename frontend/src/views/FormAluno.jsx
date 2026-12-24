@@ -52,7 +52,8 @@ export default function FormAluno({ aberto, aluno, inicial, onFechar, onSalvo })
         // abrir vazio e salvar apagava o valor combinado (bolsa, desconto)
         mensalidade: aluno.mensalidade_propria_centavos != null ? deCentavos(aluno.mensalidade_propria_centavos) : '',
         plano_id: aluno.plano_id ?? '',
-        dia_vencimento: aluno.dia_vencimento ?? '',
+        // só o dia próprio do atleta: o herdado, se salvo, deixaria de acompanhar a escolinha
+        dia_vencimento: aluno.dia_vencimento_proprio ?? '',
         observacoes: aluno.observacoes ?? '',
         autoriza_imagem: aluno.autoriza_imagem ?? false,
         resp_nome: aluno.responsavel_nome ?? '',
@@ -78,6 +79,7 @@ export default function FormAluno({ aberto, aluno, inicial, onFechar, onSalvo })
         ? apiAlunos.salvar(escolinhaId, aluno.id, dados)
         : apiAlunos.matricular(escolinhaId, dados),
     {
+      silencioso: true,
       sucesso: (salvo) => {
         onSalvo?.(salvo);
         toast(
@@ -117,7 +119,11 @@ export default function FormAluno({ aberto, aluno, inicial, onFechar, onSalvo })
           mensalidade_centavos: form.mensalidade ? paraCentavos(form.mensalidade) : null,
           plano_id: form.plano_id || null,
         },
-        dia_vencimento: form.dia_vencimento ? Number(form.dia_vencimento) : null,
+        /* Banco ainda sem `dia_vencimento_proprio`: não dá para saber se o
+           atleta tem dia próprio, então vazio não apaga nada. */
+        ...(editando && aluno.dia_vencimento_proprio === undefined && !form.dia_vencimento
+          ? {}
+          : { dia_vencimento: form.dia_vencimento ? Number(form.dia_vencimento) : null }),
         observacoes: form.observacoes.trim() || null,
         autoriza_imagem: form.autoriza_imagem,
         responsavel: {
@@ -241,10 +247,13 @@ export default function FormAluno({ aberto, aluno, inicial, onFechar, onSalvo })
               </Select>
             </Field>
           )}
-          <Field label="Vence todo dia" dica={`Padrão da escolinha: ${escolinha?.dia_vencimento ?? 5}`}>
+          <Field label="Vence todo dia" dica="Sem escolher, segue o dia da escolinha.">
             <Select value={form.dia_vencimento} onChange={set('dia_vencimento')}>
-              <option value="">Usar o padrão</option>
-              {[5, 10, 15, 20, 25].map((d) => <option key={d} value={d}>{d}</option>)}
+              <option value="">Padrão da escolinha (dia {escolinha?.dia_vencimento ?? 5})</option>
+              {[...new Set([5, 10, 15, 20, 25, Number(form.dia_vencimento)])]
+                .filter(Boolean)
+                .sort((a, b) => a - b)
+                .map((d) => <option key={d} value={d}>{d}</option>)}
             </Select>
           </Field>
 

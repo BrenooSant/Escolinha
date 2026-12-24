@@ -31,7 +31,7 @@ export function Btn({ variante = 'cheio', className = '', carregando = false, ch
   const base =
     'inline-flex items-center justify-center gap-2 rounded-lg px-4 min-h-11 sm:min-h-9 text-[13px] font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed';
   const estilo = {
-    cheio: 'bg-accent text-white hover:brightness-110',
+    cheio: 'bg-accent text-on-accent hover:brightness-110',
     ghost: 'border border-line text-ink2 hover:bg-surface2',
     perigo: 'border border-bad/40 text-bad hover:bg-badbg',
   }[variante];
@@ -210,7 +210,7 @@ export function Sheet({ aberto, onFechar, children, largura = 'max-w-lg', rotulo
     <div
       ref={fundo}
       onMouseDown={(e) => e.target === fundo.current && onFechar()}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 sm:items-center sm:p-5"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-overlay sm:items-center sm:p-5"
     >
       <div
         role="dialog"
@@ -244,10 +244,10 @@ export function ToastProvider({ children }) {
   const [msg, setMsg] = useState(null);
   const timer = useRef();
 
-  const toast = useCallback((texto) => {
+  const toast = useCallback((texto, duracao = 2800) => {
     clearTimeout(timer.current);
     setMsg({ texto, id: Date.now() });
-    timer.current = setTimeout(() => setMsg(null), 2800);
+    timer.current = setTimeout(() => setMsg(null), duracao);
   }, []);
 
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -322,11 +322,33 @@ export function Erro({ erro, aoTentar }) {
   );
 }
 
+export function SemSinal() {
+  return (
+    <Vazio
+      icone="📶"
+      titulo="Sem internet"
+      texto="Isto ainda não foi carregado neste aparelho. Aparece sozinho quando o sinal voltar."
+    />
+  );
+}
+
+/* O que mostrar enquanto uma consulta (ou várias) ainda não tem dado:
+   erro com "tentar de novo", sem internet ou esqueleto. Use só quando
+   `data === undefined` — refetch que falha não apaga o que já se tem. */
+export function Espera({ de, linhas = 3, className = '' }) {
+  const consultas = [].concat(de);
+  const falhou = consultas.find((c) => c.isError && c.data === undefined);
+  if (falhou) {
+    return <Erro erro={falhou.error} aoTentar={() => consultas.forEach((c) => c.isError && c.refetch())} />;
+  }
+  if (consultas.some((c) => c.data === undefined && c.fetchStatus === 'paused')) return <SemSinal />;
+  return <Esqueleto linhas={linhas} className={className} />;
+}
+
 /* Envolve o resultado de um useQuery e só chama `children` com os dados
    prontos, para as telas não repetirem os três `if` de sempre. */
 export function Estado({ consulta, vazio, esqueleto = 3, children }) {
-  if (consulta.isPending) return <Esqueleto linhas={esqueleto} />;
-  if (consulta.isError) return <Erro erro={consulta.error} aoTentar={consulta.refetch} />;
+  if (consulta.data === undefined) return <Espera de={consulta} linhas={esqueleto} />;
   const dados = consulta.data;
   const nada = dados == null || (Array.isArray(dados) && dados.length === 0);
   if (nada && vazio) return vazio;

@@ -144,10 +144,22 @@ describe.skipIf(!configurado)('mensagens', () => {
     });
 
     it('mensalidade paga não vira lembrete', async () => {
-      await gestor.from('mensalidades').update({ status: 'paga' }).eq('aluno_id', aluno.id);
+      const { data: ms } = await gestor.from('mensalidades').select('id').eq('aluno_id', aluno.id);
+      for (const m of ms) await gestor.rpc('registrar_pagamento', { p_mensalidade: m.id, p_metodo: 'pix' });
       await ligar('lembrete_vencendo', 3);
       expect(await montar()).toBe(0);
-      await gestor.from('mensalidades').update({ status: 'aberta' }).eq('aluno_id', aluno.id);
+      for (const m of ms) await gestor.rpc('estornar_pagamento', { p_mensalidade: m.id });
+    });
+
+    it('a baixa dispensa o lembrete que ainda estava na fila', async () => {
+      await ligar('lembrete_vencendo', 3);
+      expect(await montar()).toBe(1);
+      const [pendente] = await fila('lembrete_vencendo');
+      await gestor.rpc('registrar_pagamento', { p_mensalidade: pendente.mensalidade_id, p_metodo: 'pix' });
+
+      const { data } = await gestor.from('fila_mensagens').select('status').eq('id', pendente.id).single();
+      expect(data.status).toBe('dispensada');
+      await gestor.rpc('estornar_pagamento', { p_mensalidade: pendente.mensalidade_id });
     });
 
     it('atleta arquivado não vira lembrete', async () => {

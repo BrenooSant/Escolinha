@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#14653B"/>
+  <g fill="none" stroke="#EFF6F0" stroke-width="3" opacity=".25">
+    <rect x="40" y="40" width="1120" height="550"/>
+    <path d="M600 40v550"/>
+    <circle cx="600" cy="315" r="100"/>
+  </g>
+  <g fill="#EFF6F0" font-family="Antonio, Arial Narrow, Arial, sans-serif" text-anchor="middle">
+    <text x="600" y="310" font-size="96" font-weight="700">CRAQUE DO AMANHÃ</text>
+    <text x="600" y="390" font-size="40">gestão de escolinha de futebol</text>
+  </g>
+</svg>

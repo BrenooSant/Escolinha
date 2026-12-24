@@ -2,9 +2,8 @@
 #
 # O front mora em frontend/, então a build roda de lá. As chaves do
 # Supabase entram em Site configuration → Environment variables, não
-# aqui: VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY. Sem elas o build
-# passa mesmo assim e o site sobe mostrando "Sem configuração" — falha
-# silenciosa, então confira antes do primeiro deploy.
+# aqui: VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY. Sem elas o build na
+# Netlify falha (ver frontend/vite.config.js).
 
 [build]
   base = "frontend"
@@ -14,13 +13,35 @@
 [build.environment]
   NODE_VERSION = "22"
 
-# O app usa HashRouter, então o servidor só é chamado na raiz e este
-# desvio quase não entra em ação. Fica para quem digitar um caminho
-# direto na barra: sem ele, a Netlify devolveria 404 em vez do app.
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+# Sem redirect de SPA, de propósito. O app usa HashRouter: o servidor só é
+# chamado na raiz, e todo link gerado é `/#/...`. Um `/* → /index.html`
+# faria um /assets/ que não existe responder 200 com HTML, que o navegador
+# (e o service worker) guardariam no lugar do arquivo. Sem ele é 404.
+
+# Cabeçalhos de segurança.
+#
+# A CSP está em Report-Only: o navegador só avisa no console o que seria
+# bloqueado. Para promover, use o app publicado (login, foto na ficha de
+# matrícula, link do responsável com QR, PDFs, offline) com o console
+# aberto; sem nenhum aviso de CSP, troque o nome do cabeçalho para
+# Content-Security-Policy. O frame-ancestors só vale depois da troca (em
+# Report-Only é ignorado); até lá quem impede o iframe é o X-Frame-Options.
+# Origem nova (domínio próprio no Supabase, script de terceiro) entra aqui.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    # A foto da matrícula é <input type="file">: não depende desta permissão.
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Content-Security-Policy-Report-Only = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+# O nome de cada arquivo do build tem o hash do conteúdo.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 
 # O service worker não pode ficar preso em cache do navegador: é por ele
 # que o app descobre que existe versão nova.

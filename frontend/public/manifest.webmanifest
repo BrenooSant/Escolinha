@@ -1,0 +1,14 @@
+{
+  "name": "Craque do Amanhã — gestão de escolinha",
+  "short_name": "Craque",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F2F4EF",
+  "theme_color": "#14653B",
+  "icons": [
+    { "src": "/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

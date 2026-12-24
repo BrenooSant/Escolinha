@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- fundo até a borda: o mesmo desenho serve de ícone "maskable" -->
+  <rect width="512" height="512" fill="#14653B"/>
+  <circle cx="256" cy="256" r="150" fill="#EFF6F0"/>
+  <path fill="#14653B" d="M256 190l63 46-24 74h-78l-24-74z"/>
+  <path stroke="#14653B" stroke-width="16" stroke-linecap="round" d="M256 190v-80M319 236l76-25M295 310l47 65M217 310l-47 65M193 236l-76-25"/>
+</svg>

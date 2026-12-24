@@ -2,6 +2,9 @@
   "name": "escolinha",
   "private": true,
   "description": "Atalhos para o front (frontend/) e para o banco (backend/).",
+  "engines": {
+    "node": ">=22.12.0 <23"
+  },
   "scripts": {
     "dev": "npm --prefix frontend run dev --",
     "build": "npm --prefix frontend run build",
@@ -13,7 +16,8 @@
     "db:push": "supabase --workdir backend db push",
     "db:diff": "supabase --workdir backend db diff",
     "asaas:falso": "node backend/testes/asaas-falso.mjs",
-    "funcoes:servir": "supabase --workdir backend functions serve --env-file backend/testes/funcoes.env",
+    "funcoes:deploy": "supabase --workdir backend functions deploy",
+    "funcoes:servir":"supabase --workdir backend functions serve --env-file backend/testes/funcoes.env",
     "test": "npm run test:unidade && npm run test:banco",
     "test:unidade": "npm --prefix frontend run test",
     "test:banco": "npm --prefix backend/testes run test"

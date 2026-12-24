@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Alerta, Btn, Esqueleto, Field, Input, Panel, Select, Sheet, SheetFoot, Tag, useToast,
+  Alerta, Btn, Espera, Esqueleto, Field, Input, Panel, Select, Sheet, SheetFoot, Tag, useToast,
 } from '../ui.jsx';
 import { useAcao, useConfigFiscal, useSituacaoFiscal } from '../hooks/dados.js';
 import { useSessao } from '../estado/Sessao.jsx';
@@ -18,8 +18,8 @@ export default function NotaFiscal() {
   const situacao = useSituacaoFiscal();
   const [abrindo, setAbrindo] = useState(false);
 
-  if (situacao.isPending) {
-    return <Panel titulo="Nota fiscal"><Esqueleto linhas={2} /></Panel>;
+  if (situacao.data === undefined) {
+    return <Panel titulo="Nota fiscal"><Espera de={situacao} linhas={2} /></Panel>;
   }
 
   const s = situacao.data ?? {};
@@ -94,10 +94,12 @@ function Configurar({ onFechar }) {
   const [campos, setCampos] = useState({});
 
   const buscar = useAcao(() => apiFiscal.opcoes(escolinhaId), {
+    silencioso: true,
     sucesso: (r) => setOpcoes(r),
   });
 
   const salvar = useAcao((dados) => apiFiscal.salvar(escolinhaId, dados), {
+    silencioso: true,
     sucesso: () => { toast('Configuração fiscal salva'); onFechar(); },
   });
 
@@ -178,10 +180,13 @@ function Configurar({ onFechar }) {
       </header>
 
       <div className="flex-1 overflow-y-auto p-4 sm:px-5">
-        {buscar.isPending || config.isPending ? (
-          <Esqueleto linhas={6} />
-        ) : buscar.isError ? (
+        {buscar.isError ? (
           <Alerta>{buscar.error.message}</Alerta>
+        ) : buscar.isPending ? (
+          <Esqueleto linhas={6} />
+        ) : config.data === undefined ? (
+          // sem a configuração salva, o formulário viria vazio e sobrescreveria
+          <Espera de={config} linhas={6} />
         ) : (
           <form id="form-fiscal" onSubmit={enviar} className="space-y-3">
             <span className="sobre block text-[11px] font-semibold tracking-[0.14em] text-ink3 uppercase">

@@ -1,8 +1,9 @@
 /* Hooks de dados — react-query cuidando de cache, carregamento e
    revalidação. A convenção da chave é ['assunto', escolinhaId, ...],
    assim `invalidar(escolinha)` limpa tudo de uma escolinha só. */
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSessao } from '../estado/Sessao.jsx';
+import { useToast } from '../ui.jsx';
 import * as apiEscolinha from '../api/escolinha.js';
 import * as apiTurmas from '../api/turmas.js';
 import * as apiAlunos from '../api/alunos.js';
@@ -238,15 +239,32 @@ export function useAvisados() {
   });
 }
 
+export const SEM_INTERNET = 'Sem internet — tente quando o sinal voltar';
+
 /* Uma escrita quase sempre mexe em mais de uma tela (matricular altera
    alunos, painel e financeiro), então o padrão é invalidar tudo da
-   escolinha e deixar o react-query rebuscar só o que está montado. */
-export function useAcao(fn, { sucesso } = {}) {
+   escolinha e deixar o react-query rebuscar só o que está montado.
+
+   Falha aparece num toast; quem já mostra o erro num Alerta passa
+   `silencioso`. Sem sinal a escrita falha na hora em vez de ficar
+   pausada girando (e de disparar sozinha horas depois). A chamada tem
+   fila própria e passa `semConferirRede`. */
+export function useAcao(fn, { sucesso, silencioso = false, semConferirRede = false } = {}) {
   const cliente = useQueryClient();
+  const toast = useToast();
   const { escolinhaId } = useSessao();
 
   return useMutation({
-    mutationFn: fn,
+    networkMode: 'always',
+    mutationFn: (variaveis) => {
+      if (!semConferirRede && !onlineManager.isOnline()) {
+        return Promise.reject(new Error(SEM_INTERNET));
+      }
+      return fn(variaveis);
+    },
+    onError: (e) => {
+      if (!silencioso) toast(e.message, 5000);
+    },
     onSuccess: (dados, variaveis) => {
       cliente.invalidateQueries({
         predicate: (q) =>

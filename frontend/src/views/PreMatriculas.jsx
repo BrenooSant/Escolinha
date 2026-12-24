@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  Alerta, Btn, Erro, Esqueleto, Field, Input, Panel, Select, Sheet, SheetFoot, Tag, Vazio, useToast,
+  Alerta, Btn, Espera, Field, Input, Panel, Select, Sheet, SheetFoot, Tag, Vazio, useToast,
 } from '../ui.jsx';
 import { PageHead } from '../Shell.jsx';
 import { useAcao, usePreMatriculas, useTurmas } from '../hooks/dados.js';
@@ -29,12 +29,10 @@ export default function PreMatriculas() {
 
       <Panel
         titulo="Fichas para analisar"
-        extra={<Tag tom={pendentes.data?.length ? 'warn' : 'ok'}>{pendentes.data?.length ?? 0}</Tag>}
+        extra={<Tag tom={pendentes.data?.length ? 'warn' : 'ok'}>{pendentes.data?.length ?? '—'}</Tag>}
       >
-        {pendentes.isPending ? (
-          <Esqueleto linhas={3} />
-        ) : pendentes.isError ? (
-          <Erro erro={pendentes.error} aoTentar={pendentes.refetch} />
+        {pendentes.data === undefined ? (
+          <Espera de={pendentes} />
         ) : !pendentes.data.length ? (
           <Vazio
             icone="📨"
@@ -134,6 +132,7 @@ function Analise({ ficha, onFechar }) {
   const aprovar = useAcao(
     () => apiMatriculas.aprovar(ficha.id, { turmaId: turmaId || null, numero: numero ? Number(numero) : null }),
     {
+      silencioso: true,
       sucesso: () => {
         toast(`${primeiroNome(ficha.aluno_nome)} matriculado — a mensalidade do mês já foi gerada`);
         onFechar();

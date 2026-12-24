@@ -25,6 +25,18 @@ export function ehFalhaDeRede(erro) {
   );
 }
 
+/* Recusa de verdade é o banco dizendo "essa chamada não vale": dado
+   inválido (22xxx), restrição (23xxx), raise das funções (P0xxx) e
+   permissão (42501). 5xx, timeout e login vencido não entram — melhoram
+   sozinhos, e a chamada fica na fila. */
+export function ehRecusaDoBanco(erro) {
+  const original = erro?.original ?? erro;
+  const codigo = String(original?.code ?? '');
+  // sessão vencida cai como anônimo, que não pode nem executar a função
+  if (codigo === '42501' && /permission denied for function/i.test(original?.message ?? '')) return false;
+  return /^(22|23|P0)[0-9A-Z]{3}$/.test(codigo) || codigo === '42501';
+}
+
 /* ---------- armazenamento que não derruba a tela ---------- */
 
 function ler(chave, padrao) {
@@ -132,7 +144,10 @@ export function itemDaFila(treinoId) {
    chama precisa avisar, porque aí a chamada NÃO está a salvo. */
 export function porNaFila(item) {
   const fila = lerFila().filter((i) => i.treinoId !== item.treinoId);
-  const ok = gravar(CHAVE_FILA, [...fila, { ...item, em: Date.now() }]);
+  /* `em` é a versão do item: sempre cresce, mesmo em dois toques no mesmo
+     milissegundo, para o envio saber se ele mudou enquanto subia. */
+  const em = Math.max(Date.now(), (itemDaFila(item.treinoId)?.em ?? 0) + 1);
+  const ok = gravar(CHAVE_FILA, [...fila, { ...item, em }]);
   avisar();
   return ok;
 }
@@ -143,22 +158,30 @@ export function tirarDaFila(treinoId) {
 }
 
 /* Sobe a fila de quem está logado, em ordem. Para na primeira falha de
-   rede (o sinal caiu de novo; tenta depois). Recusa do servidor tira da
+   rede (o sinal caiu de novo; tenta depois). Recusa do banco tira da
    fila e devolve como rascunho, para o professor abrir e corrigir —
    ficar tentando para sempre algo que o banco recusa não ajuda ninguém.
+   Qualquer outra falha deixa o item na fila.
+
+   Um item só sai se ainda for o mesmo que foi enviado: a correção salva
+   durante o envio fica para a próxima rodada.
 
    `salvar(treinoId, marcas, motivos)` é injetado para dar para testar. */
 export async function sincronizarFila({ perfilId, salvar, aoEnviar, aoRecusar }) {
   const enviados = [];
-  for (const item of lerFila()) {
-    if (item.perfilId !== perfilId) continue;
+  for (const { treinoId } of lerFila()) {
+    // relido a cada volta: pode ter mudado enquanto os anteriores subiam
+    const item = itemDaFila(treinoId);
+    if (!item || item.perfilId !== perfilId) continue;
+    const intacto = () => itemDaFila(treinoId)?.em === item.em;
     try {
       await salvar(item.treinoId, item.marcas, item.motivos);
-      tirarDaFila(item.treinoId);
+      if (intacto()) tirarDaFila(item.treinoId);
       enviados.push(item);
       aoEnviar?.(item);
     } catch (e) {
       if (ehFalhaDeRede(e)) break;
+      if (!ehRecusaDoBanco(e) || !intacto()) continue;
       tirarDaFila(item.treinoId);
       gravarRascunho(item.treinoId, item.marcas, item.motivos);
       aoRecusar?.(item, e);

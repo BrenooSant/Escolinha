@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase.js';
 import { exec, rpc, todas } from './cliente.js';
+import { cancelarNoAsaas } from './cobranca.js';
 
 export async function mensalidades(escolinhaId, { competencia, status } = {}) {
   return todas(() => {
@@ -28,8 +29,16 @@ export async function gerarDoMes(escolinhaId, competencia = null) {
   return rpc('gerar_mensalidades', { p_escolinha: escolinhaId, p_competencia: competencia });
 }
 
-export async function registrarPagamento(mensalidadeId, metodo = 'pix') {
-  return rpc('registrar_pagamento', { p_mensalidade: mensalidadeId, p_metodo: metodo });
+/* Sem data e valor, o banco usa hoje e o valor atualizado de hoje. */
+export async function registrarPagamento(mensalidadeId, { metodo = 'pix', data = null, valor = null } = {}) {
+  const pago = await rpc('registrar_pagamento', {
+    p_mensalidade: mensalidadeId,
+    p_metodo: metodo,
+    p_data: data,
+    p_valor: valor,
+  });
+  cancelarNoAsaas(mensalidadeId);
+  return pago;
 }
 
 export async function estornarPagamento(mensalidadeId) {

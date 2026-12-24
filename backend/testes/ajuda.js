@@ -37,12 +37,17 @@ const pega = (...nomes) => {
 export const URL_SUPABASE = pega('SUPABASE_URL', 'VITE_SUPABASE_URL');
 export const ANON_KEY = pega('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY');
 
-export const configurado = Boolean(URL_SUPABASE && ANON_KEY);
-
 /* Supabase local? Na nuvem a Cloudflare recusa a requisição que tenta
    definir `cf-connecting-ip`, então visitante com IP simulado só existe
    aqui. Os testes que dependem disso rodam no job do Supabase local. */
 export const EH_LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.test(URL_SUPABASE ?? '');
+
+/* Na nuvem as contas de teste vivem no mesmo projeto que atende os pais:
+   a senha vem só de TESTE_SENHA, nunca do repositório. A senha fixa vale
+   apenas para o banco local, que é descartável. */
+const SENHA = pega('TESTE_SENHA') ?? (EH_LOCAL ? 'so-para-o-banco-local' : null);
+
+export const configurado = Boolean(URL_SUPABASE && ANON_KEY && SENHA);
 
 /* Sem chave, a suíte é pulada em vez de falhar: é o que deixa o projeto
    rodar num clone qualquer, sem conta no Supabase.
@@ -56,11 +61,11 @@ export const EH_LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.t
    sendo só um pulo. */
 if (!configurado && process.env.CI) {
   throw new Error(
-    'Testes de integração sem chave do Supabase.\n' +
+    'Testes de integração sem chave do Supabase ou sem senha de teste.\n' +
       'Em CI eles não podem ser pulados — um check verde que não rodou nada\n' +
       'é pior que um vermelho. Cadastre os secrets do repositório:\n' +
-      '  VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY\n' +
-      '(e, se quiser contas de teste próprias, TESTE_EMAIL, TESTE_EMAIL_2 e TESTE_SENHA).'
+      '  VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY e TESTE_SENHA\n' +
+      '(e, se quiser contas de teste próprias, TESTE_EMAIL e TESTE_EMAIL_2).'
   );
 }
 
@@ -68,7 +73,6 @@ const CONTAS = {
   dono: pega('TESTE_EMAIL') ?? 'escolinha.teste.claude@gmail.com',
   colega: pega('TESTE_EMAIL_2') ?? 'escolinha.teste2.claude@gmail.com',
 };
-const SENHA = pega('TESTE_SENHA') ?? 'escolinha-teste-2026';
 
 /* `cabecalhos` serve para simular visitantes diferentes: localmente
    nada sobrescreve `cf-connecting-ip`, que na nuvem vem da Cloudflare. */
@@ -146,14 +150,18 @@ export async function porNaEquipe(gestor, convidado, escolinhaId, papel = 'profe
   if (e2) throw new Error('aceitar o convite: ' + e2.message);
 }
 
-/* Apagar a escolinha leva tudo em cascata. Confirma que sumiu mesmo:
-   a RLS faz um delete sem permissão devolver zero linhas sem erro, e um
-   teste que "limpa" em silêncio deixa lixo acumulando no projeto. */
+/* Apagar a escolinha leva tudo em cascata. Delete direto em `escolinhas`
+   não existe mais (20261226100000): o único caminho é encerrar_escolinha,
+   que confere o gestor e o nome digitado. Ela lança quando não pode, e
+   quando não lança o delete aconteceu — não há o "zero linhas sem erro"
+   da RLS. A escolinha precisa estar visível antes, senão não é nossa. */
 export async function apagarEscolinha(sb, id) {
   if (!id) return;
-  const { data, error } = await sb.from('escolinhas').delete().eq('id', id).select('id');
+  const { data: esc, error: e1 } = await sb.from('escolinhas').select('nome').eq('id', id).maybeSingle();
+  if (e1) throw new Error('limpeza falhou: ' + e1.message);
+  if (!esc) throw new Error(`limpeza não encontrou a escolinha ${id} (sem permissão?)`);
+  const { error } = await sb.rpc('encerrar_escolinha', { p_escolinha: id, p_confirmacao: esc.nome });
   if (error) throw new Error('limpeza falhou: ' + error.message);
-  if (!data?.length) throw new Error(`limpeza não apagou a escolinha ${id} (sem permissão?)`);
 }
 
 /* Atalhos usados por vários arquivos. */

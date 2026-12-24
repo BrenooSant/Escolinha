@@ -25,7 +25,7 @@ function Nota({ quesito, valor, onChange }) {
             onClick={() => onChange(valor === n ? null : n)}
             className={`min-h-11 rounded-lg border text-sm font-semibold transition ${
               valor === n
-                ? 'border-accent bg-accent text-white'
+                ? 'border-accent bg-accent text-on-accent'
                 : 'border-line text-ink2 hover:bg-surface2'
             }`}
           >
@@ -71,6 +71,7 @@ export default function FormAvaliacao({ aberto, aluno, avaliacao, onFechar }) {
         id: avaliacao?.id,
       }),
     {
+      silencioso: true,
       sucesso: () => {
         toast(`Avaliação de ${primeiroNome(aluno.nome)} salva`);
         onFechar();

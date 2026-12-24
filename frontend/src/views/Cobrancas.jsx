@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Btn, Chips, Erro, Esqueleto, Jersey, Panel, Tag, Tile, Vazio, useToast } from '../ui.jsx';
+import { Btn, Chips, Espera, Jersey, Panel, Tag, Tile, Vazio, useToast } from '../ui.jsx';
+import ConfirmarPagamento from './ConfirmarPagamento.jsx';
 import { PageHead } from '../Shell.jsx';
 import { useAcao, useAtrasos, useAvisados, useMensalidades, usePainel } from '../hooks/dados.js';
 import * as apiFinanceiro from '../api/financeiro.js';
@@ -16,6 +17,7 @@ export default function Cobrancas() {
   const atrasos = useAtrasos();
   const [aba, setAba] = useState('Atrasadas');
   const [cobranca, setCobranca] = useState(null);
+  const [confirmando, setConfirmando] = useState(null);
 
   const competencia = painel.data?.competencia;
   const doMes = useMensalidades(competencia);
@@ -38,8 +40,10 @@ export default function Cobrancas() {
     return mes.filter((m) => m.status === 'paga');
   }, [aba, atrasos.data, doMes.data, hoje]);
 
-  const carregando = aba === 'Atrasadas' ? atrasos.isPending : doMes.isPending;
-  const consulta = aba === 'Atrasadas' ? atrasos : doMes;
+  /* As abas do mês dependem da competência que vem do painel: se ele
+     falhar, é o erro dele que aparece. */
+  const consulta = aba === 'Atrasadas' ? atrasos : painel.data === undefined ? painel : doMes;
+  const semDados = consulta.data === undefined || consulta === painel;
 
   const exportar = () => {
     exportarCSV(
@@ -65,7 +69,9 @@ export default function Cobrancas() {
             ? r.devedores > 0
               ? `${r.devedores} responsáve${r.devedores === 1 ? 'l' : 'is'} com mensalidade vencida — ${brlCurto(r.atrasado)} em aberto`
               : 'Nenhuma mensalidade vencida. Bom trabalho.'
-            : 'carregando…'
+            : painel.isError || painel.fetchStatus === 'paused'
+              ? 'Resumo indisponível agora.'
+              : 'carregando…'
         }
       >
         <Btn variante="ghost" onClick={exportar} disabled={!lista.length}>Exportar CSV</Btn>
@@ -77,6 +83,13 @@ export default function Cobrancas() {
           <Tile rotulo="A vencer" valor={brlCurto(Math.max(r.aberto - r.atrasado, 0))} nota="ainda no prazo" />
           <Tile rotulo="Recebido" valor={brlCurto(r.recebido)} nota={`${r.pagas} mensalidades`} cor="text-ok" />
         </div>
+      )}
+
+      {/* sem isto, uma falha aqui esconderia os avisos em silêncio */}
+      {avisados.isError && avisados.data === undefined && (
+        <Panel className="mb-4" titulo="Responsáveis avisaram que pagaram">
+          <Espera de={avisados} />
+        </Panel>
       )}
 
       {avisados.data?.length > 0 && (
@@ -113,12 +126,7 @@ export default function Cobrancas() {
                   <ValorCobranca m={m} />
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:ml-12 sm:flex">
-                  <Btn
-                    onClick={() => baixar.mutate(m.id)}
-                    carregando={baixar.isPending && baixar.variables === m.id}
-                  >
-                    Confirmar pagamento
-                  </Btn>
+                  <Btn onClick={() => setConfirmando(m)}>Confirmar pagamento</Btn>
                   <Btn
                     variante="ghost"
                     onClick={() => negar.mutate(m.id)}
@@ -135,12 +143,14 @@ export default function Cobrancas() {
 
       <Panel
         titulo={<Chips opcoes={ABAS} valor={aba} onChange={setAba} />}
-        extra={<Tag tom={aba === 'Atrasadas' ? 'bad' : aba === 'Pagas' ? 'ok' : 'warn'}>{lista.length}</Tag>}
+        extra={
+          <Tag tom={aba === 'Atrasadas' ? 'bad' : aba === 'Pagas' ? 'ok' : 'warn'}>
+            {semDados ? '—' : lista.length}
+          </Tag>
+        }
       >
-        {carregando ? (
-          <Esqueleto linhas={4} />
-        ) : consulta.isError ? (
-          <Erro erro={consulta.error} aoTentar={consulta.refetch} />
+        {semDados ? (
+          <Espera de={consulta === painel ? [painel] : consulta} linhas={4} />
         ) : lista.length === 0 ? (
           <Vazio
             icone={aba === 'Atrasadas' ? '🎉' : aba === 'Pagas' ? '💤' : '👌'}
@@ -205,7 +215,7 @@ export default function Cobrancas() {
                     </Btn>
                     <Btn
                       variante="ghost"
-                      onClick={() => baixar.mutate(m.id)}
+                      onClick={() => (m.avisado_em ? setConfirmando(m) : baixar.mutate(m.id))}
                       carregando={baixar.isPending && baixar.variables === m.id}
                     >
                       Marcar como paga
@@ -226,6 +236,13 @@ export default function Cobrancas() {
       )}
 
       {cobranca && <ModalCobranca cobranca={cobranca} onFechar={() => setCobranca(null)} />}
+      {confirmando && (
+        <ConfirmarPagamento
+          key={confirmando.id}
+          mensalidade={confirmando}
+          onFechar={() => setConfirmando(null)}
+        />
+      )}
     </>
   );
 }

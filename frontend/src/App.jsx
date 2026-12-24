@@ -2,7 +2,9 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { configurado } from './lib/supabase.js';
 import { useSessao } from './estado/Sessao.jsx';
 import Shell, { SO_GESTOR } from './Shell.jsx';
-import { Carregando } from './ui.jsx';
+import { Btn, Carregando, Erro } from './ui.jsx';
+import { convitePendente } from './lib/convitePendente.js';
+import NovaSenha from './views/NovaSenha.jsx';
 
 import Login from './views/Login.jsx';
 import PrimeiraEscolinha from './views/PrimeiraEscolinha.jsx';
@@ -25,7 +27,33 @@ import SemConfiguracao from './views/SemConfiguracao.jsx';
 import { PaginaJuridica, PortaoTermos } from './views/Juridico.jsx';
 
 export default function App() {
-  const { carregando, sessao, escolinhas, escolinhaId, gestor } = useSessao();
+  const {
+    carregando, sessao, escolinhas, escolinhaId, gestor,
+    carregandoContexto, erroContexto, cadastrando, recarregar, sair,
+  } = useSessao();
+
+  const abrindo = (
+    <div className="grid min-h-dvh place-items-center">
+      <Carregando texto="Abrindo a escolinha…" />
+    </div>
+  );
+
+  /* Logado e sem escolinha na lista: ainda chegando, não chegou, convidado
+     que precisa voltar ao convite, ou conta nova de verdade. */
+  const semEscolinha = () => {
+    if (carregandoContexto || cadastrando) return abrindo;
+    if (erroContexto) {
+      return (
+        <div className="grid min-h-dvh place-content-center justify-items-center">
+          <Erro erro={erroContexto} aoTentar={() => recarregar().catch(() => {})} />
+          <Btn variante="ghost" onClick={sair}>Sair da conta</Btn>
+        </div>
+      );
+    }
+    const convite = convitePendente();
+    if (convite) return <Navigate to={`/convite/${convite}`} replace />;
+    return <PortaoTermos><PrimeiraEscolinha /></PortaoTermos>;
+  };
 
   /* Rota de gestor aberta por professor (link colado, favorito) volta ao painel. */
   const soGestor = (para, elemento) =>
@@ -43,6 +71,9 @@ export default function App() {
       {/* o convite precisa abrir deslogado: quem recebe pode nem ter conta */}
       <Route path="/convite/:token" element={<Convite />} />
 
+      {/* fim do link de "Esqueci minha senha" */}
+      <Route path="/nova-senha" element={<NovaSenha />} />
+
       {/* textos jurídicos: abrem para qualquer um, logado ou não */}
       <Route path="/termos" element={<PaginaJuridica doc="termos" />} />
       <Route path="/acordo" element={<PaginaJuridica doc="acordo" />} />
@@ -50,13 +81,11 @@ export default function App() {
 
       <Route path="*" element={
         carregando ? (
-          <div className="grid min-h-dvh place-items-center">
-            <Carregando texto="Abrindo a escolinha…" />
-          </div>
+          abrindo
         ) : !sessao ? (
           <Login />
         ) : escolinhas.length === 0 || !escolinhaId ? (
-          <PortaoTermos><PrimeiraEscolinha /></PortaoTermos>
+          semEscolinha()
         ) : (
           <PortaoTermos>
           <Shell>

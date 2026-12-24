@@ -3,7 +3,7 @@
    A chave da escolinha nunca sai do servidor: ela é lida de
    `asaas_segredo`, uma tabela sem policy nenhuma, com a chave de
    serviço. */
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.115.0';
 
 export const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -41,24 +41,44 @@ export class Asaas {
   constructor(private chave: string, private ambiente: 'sandbox' | 'producao') {}
 
   async chamar(caminho: string, opcoes: { metodo?: string; corpo?: unknown } = {}) {
-    const resposta = await fetch(`${BASE[this.ambiente]}${caminho}`, {
-      method: opcoes.metodo ?? 'GET',
-      headers: {
-        access_token: this.chave,
-        'Content-Type': 'application/json',
-        // o Asaas pede um User-Agent que identifique a aplicação
-        'User-Agent': 'Escolinha',
-      },
-      body: opcoes.corpo ? JSON.stringify(opcoes.corpo) : undefined,
-    });
+    let resposta: Response;
+    let texto: string;
+    try {
+      resposta = await fetch(`${BASE[this.ambiente]}${caminho}`, {
+        method: opcoes.metodo ?? 'GET',
+        headers: {
+          access_token: this.chave,
+          'Content-Type': 'application/json',
+          // o Asaas pede um User-Agent que identifique a aplicação
+          'User-Agent': 'Escolinha',
+        },
+        body: opcoes.corpo ? JSON.stringify(opcoes.corpo) : undefined,
+        signal: AbortSignal.timeout(10000),
+      });
+      texto = await resposta.text();
+    } catch (e) {
+      const demorou = (e as Error).name === 'TimeoutError';
+      throw new ErroAsaas(
+        demorou ? 'O Asaas demorou demais para responder.' : 'Não deu para falar com o Asaas.',
+        demorou ? 504 : 502,
+        null,
+      );
+    }
 
-    const texto = await resposta.text();
-    const dados = texto ? JSON.parse(texto) : null;
+    // manutenção e proxy no caminho respondem HTML, não JSON
+    let dados = null;
+    let ilegivel = false;
+    try {
+      dados = texto ? JSON.parse(texto) : null;
+    } catch {
+      ilegivel = true;
+    }
 
     if (!resposta.ok) {
       const descricao = dados?.errors?.[0]?.description ?? `Asaas respondeu ${resposta.status}`;
       throw new ErroAsaas(descricao, resposta.status, dados);
     }
+    if (ilegivel) throw new ErroAsaas('O Asaas respondeu algo que não dá para ler.', 502, null);
     return dados;
   }
 }
@@ -77,20 +97,24 @@ export const servidor = (): SupabaseClient =>
 /* A conta conectada da escolinha, com a chave. Devolve null quando a
    escolinha ainda não conectou. */
 export async function contaDaEscolinha(sb: SupabaseClient, escolinhaId: string) {
-  const { data: conta } = await sb.from('asaas_conta').select('*').eq('escolinha_id', escolinhaId).maybeSingle();
+  const { data: conta, error: erroConta } = await sb
+    .from('asaas_conta').select('*').eq('escolinha_id', escolinhaId).maybeSingle();
+  if (erroConta) throw new Error('asaas_conta: ' + erroConta.message);
   if (!conta) return null;
-  const { data: segredo } = await sb
+  const { data: segredo, error: erroSegredo } = await sb
     .from('asaas_segredo').select('api_key').eq('escolinha_id', escolinhaId).maybeSingle();
+  if (erroSegredo) throw new Error('asaas_segredo: ' + erroSegredo.message);
   if (!segredo) return null;
   return { conta, asaas: new Asaas(segredo.api_key, conta.ambiente) };
 }
 
 /* Guarda o que deu errado para a tela do gestor poder mostrar. */
 export async function anotarErro(sb: SupabaseClient, escolinhaId: string, mensagem: string) {
-  await sb
+  const { error } = await sb
     .from('asaas_conta')
     .update({ ultimo_erro: mensagem.slice(0, 300), ultimo_erro_em: new Date().toISOString() })
     .eq('escolinha_id', escolinhaId);
+  if (error) console.error('anotarErro falhou', { escolinhaId, codigo: error.code });
 }
 
 /* Caminhos da parte fiscal, reunidos aqui de propósito.
@@ -117,9 +141,17 @@ export async function ehDono(autorizacao: string, escolinhaId: string): Promise<
     Deno.env.get('SUPABASE_ANON_KEY')!,
     { global: { headers: { Authorization: autorizacao } }, auth: { persistSession: false } }
   );
-  const { data } = await comoUsuario.rpc('e_dono', { p_escolinha: escolinhaId });
+  const { data, error } = await comoUsuario.rpc('e_dono', { p_escolinha: escolinhaId });
+  if (error) console.error('e_dono falhou', { escolinhaId, codigo: error.code });
   return data === true;
 }
+
+export const ehUuid = (v: unknown): v is string =>
+  typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
+/* O "hoje" da escolinha. Em UTC, depois das 21h já seria amanhã. */
+export const hojeBrasil = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
 export const emReais = (centavos: number) => Number((centavos / 100).toFixed(2));
 export const emCentavos = (reais: number) => Math.round(Number(reais) * 100);

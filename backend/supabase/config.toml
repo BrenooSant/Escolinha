@@ -394,3 +394,12 @@ verify_jwt = false
 
 [functions.asaas-webhook]
 verify_jwt = false
+
+[functions.asaas-cancelar]
+verify_jwt = true
+
+[functions.nf-configurar]
+verify_jwt = true
+
+[functions.nf-emitir]
+verify_jwt = true

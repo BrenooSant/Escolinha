@@ -1,19 +1,42 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Alerta, Btn, Carregando, Field, Input, Jersey, Select, Sheet, SheetFoot, Textarea } from '../ui.jsx';
+import { Alerta, Btn, Carregando, Erro, Field, Input, Jersey, Select, Sheet, SheetFoot, Textarea } from '../ui.jsx';
 import { escolinhaPorCodigo, enviarFicha } from '../api/matriculas.js';
 import { previaMatricula } from '../api/contrato.js';
 import { cpfValido, mascaraDocumento, soDigitos } from '../lib/documento.js';
 import * as apiFotos from '../api/fotos.js';
 import { POSICOES, PARENTESCOS } from '../lib/constantes.js';
-import { brl, mascaraTelefone } from '../lib/format.js';
+import { brl, linkWhatsApp, mascaraTelefone } from '../lib/format.js';
+import { reduzirFoto } from '../lib/foto.js';
 import { AvisoDePrivacidade } from './Juridico.jsx';
+
+/* Abre o link pela escolinha que veio no endereço. `null` do banco é link
+   que não vale; exceção é falha de rede, e aí dá para tentar de novo. */
+export function useEscolinhaDoLink(codigo) {
+  const [escolinha, setEscolinha] = useState(undefined); // undefined = carregando, null = inválido
+  const [falha, setFalha] = useState(null);
+  const [tentativa, setTentativa] = useState(0);
+
+  useEffect(() => {
+    let vivo = true;
+    setFalha(null);
+    escolinhaPorCodigo(codigo)
+      .then((e) => vivo && setEscolinha(e ?? null))
+      .catch((e) => vivo && setFalha(e));
+    return () => { vivo = false; };
+  }, [codigo, tentativa]);
+
+  const tentarDeNovo = useCallback(() => setTentativa((n) => n + 1), []);
+  return { escolinha, falha, tentarDeNovo };
+}
 
 /* Página pública: quem abre não tem login. Todo o acesso ao banco passa
    por duas funções SECURITY DEFINER — nenhuma tabela fica exposta. */
 export default function Matricula() {
   const { codigo } = useParams();
-  const [escolinha, setEscolinha] = useState(undefined); // undefined = carregando, null = inválido
+  const { escolinha, falha, tentarDeNovo } = useEscolinhaDoLink(codigo);
+  const [erroFoto, setErroFoto] = useState(null);
+  const [preparandoFoto, setPreparandoFoto] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState(null);
   const [pronto, setPronto] = useState(null);
@@ -25,14 +48,6 @@ export default function Matricula() {
   // { dados, texto, hash } quando o contrato está aberto para leitura
   const [contrato, setContrato] = useState(null);
   const [aceito, setAceito] = useState(false);
-
-  useEffect(() => {
-    let vivo = true;
-    escolinhaPorCodigo(codigo)
-      .then((e) => vivo && setEscolinha(e ?? null))
-      .catch(() => vivo && setEscolinha(null));
-    return () => { vivo = false; };
-  }, [codigo]);
 
   const mandar = async (dados) => {
     setErro(null);
@@ -56,8 +71,17 @@ export default function Matricula() {
       window.scrollTo(0, 0);
     } catch (err) {
       // o gestor trocou o contrato enquanto a pessoa lia: mostra o novo
-      if (contrato && /atualizado/i.test(err.message)) await abrirContrato(contrato.dados);
-      setErro(err.message);
+      let mensagem = err.message;
+      if (contrato && /atualizado/i.test(err.message)) {
+        try {
+          await abrirContrato(contrato.dados);
+        } catch (e) {
+          // não deu para buscar o texto novo: fecha o velho e volta à ficha
+          setContrato(null);
+          mensagem = e.message;
+        }
+      }
+      setErro(mensagem);
     } finally {
       setEnviando(false);
     }
@@ -107,15 +131,26 @@ export default function Matricula() {
 
   /* A foto só sobe depois da ficha: é a ficha que reserva o caminho, e
      o Storage não aceita outro. Aqui ela só é escolhida e conferida. */
-  const escolherFoto = (e) => {
-    const arquivo = e.target.files?.[0];
+  const escolherFoto = async (e) => {
+    const original = e.target.files?.[0];
     e.target.value = '';
-    if (!arquivo) return;
-    if (!apiFotos.extensaoDaFoto(arquivo)) return setErro('A foto precisa ser JPG, PNG ou WEBP.');
-    if (arquivo.size > 3 * 1024 * 1024) return setErro('A foto precisa ter menos de 3 MB.');
-    setErro(null);
+    if (!original) return;
+    setErroFoto(null);
+    setPreparandoFoto(true);
+    const arquivo = await reduzirFoto(original);
+    setPreparandoFoto(false);
+    if (!apiFotos.extensaoDaFoto(arquivo)) return setErroFoto('A foto precisa ser JPG, PNG ou WEBP.');
+    if (arquivo.size > 3 * 1024 * 1024) return setErroFoto('A foto precisa ter menos de 3 MB.');
     setFoto({ arquivo, previa: URL.createObjectURL(arquivo) });
   };
+
+  if (falha) {
+    return (
+      <Moldura titulo="Matrícula">
+        <Erro erro={falha} aoTentar={tentarDeNovo} />
+      </Moldura>
+    );
+  }
 
   if (escolinha === undefined) {
     return <div className="grid min-h-dvh place-items-center"><Carregando texto="Abrindo o formulário…" /></div>;
@@ -138,7 +173,7 @@ export default function Matricula() {
 
   if (pronto) {
     return (
-      <Moldura titulo={escolinha.nome}>
+      <Moldura titulo={escolinha.nome} escolinha={escolinha}>
         <div className="p-6 text-center">
           <span className="mb-3 block text-3xl" aria-hidden="true">✅</span>
           <b className="block text-lg">Ficha enviada!</b>
@@ -196,14 +231,15 @@ export default function Matricula() {
               <Jersey num="?" tamanho="xl" />
             )}
             <span className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full border-2 border-surface bg-accent text-[11px] text-white">
-              {enviandoFoto ? '…' : '📷'}
+              {enviandoFoto || preparandoFoto ? '…' : '📷'}
             </span>
           </button>
           <div className="min-w-0">
             <b className="block text-[13px] font-semibold">Foto do atleta</b>
             <p className="text-[12px] text-ink3">
-              Opcional. Ajuda o professor a reconhecer no primeiro treino. Até 3 MB.
+              Opcional. Ajuda o professor a reconhecer no primeiro treino.
             </p>
+            {erroFoto && <p role="alert" className="mt-1 text-[11.5px] font-semibold text-bad">{erroFoto}</p>}
             {foto && (
               <button
                 type="button"
@@ -218,7 +254,6 @@ export default function Matricula() {
             ref={campoFoto}
             type="file"
             accept="image/*"
-            capture="user"
             onChange={escolherFoto}
             className="hidden"
           />
@@ -319,7 +354,7 @@ export default function Matricula() {
           <Alerta>{erro}</Alerta>
         </div>
 
-        <Btn type="submit" carregando={enviando} disabled={enviandoFoto} className="col-span-full w-full">
+        <Btn type="submit" carregando={enviando} disabled={enviandoFoto || preparandoFoto} className="col-span-full w-full">
           {escolinha.exige_contrato ? 'Ler o contrato e enviar' : 'Enviar ficha para a escolinha'}
         </Btn>
       </form>
@@ -370,6 +405,21 @@ function Secao({ children }) {
   );
 }
 
+/* Só aparece quando a escolinha cadastrou o número. */
+export function FalarComEscolinha({ whatsapp }) {
+  if (!whatsapp) return null;
+  return (
+    <Btn
+      type="button"
+      variante="ghost"
+      className="mt-3 w-full bg-surface"
+      onClick={() => window.open(linkWhatsApp(whatsapp), '_blank', 'noopener')}
+    >
+      Falar com a escolinha
+    </Btn>
+  );
+}
+
 export function Moldura({ titulo, sub, children, rotulo = 'Matrícula', escolinha }) {
   return (
     <div className="min-h-dvh bg-ground">
@@ -385,6 +435,7 @@ export function Moldura({ titulo, sub, children, rotulo = 'Matrícula', escolinh
 
       <main className="mx-auto max-w-[640px] px-4 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-5">
         <div className="overflow-hidden rounded-xl border border-line bg-surface">{children}</div>
+        <FalarComEscolinha whatsapp={escolinha?.whatsapp} />
         <p className="mt-3 text-center text-[11.5px] text-ink3">
           Os dados vão direto para a coordenação da escolinha.
           {escolinha && <> · <AvisoDePrivacidade escolinha={escolinha} /></>}

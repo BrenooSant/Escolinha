@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Alerta, Btn, Carregando, Field, Input, Jersey, Sheet, SheetFoot, Tag, Textarea } from '../ui.jsx';
+import { Alerta, Btn, Carregando, Erro, Field, Input, Jersey, Sheet, SheetFoot, Tag, Textarea, useToast } from '../ui.jsx';
+import { AvisoDePrivacidade } from './Juridico.jsx';
+import { FalarComEscolinha } from './Matricula.jsx';
 import * as apiPortal from '../api/portal.js';
 import { brl, corFreq, dataBR, dataCurta, diaDaSemana, hora } from '../lib/format.js';
 import { tituloCobranca, valorCobranca } from '../lib/constantes.js';
@@ -19,15 +21,35 @@ export default function Portal() {
   const [pagando, setPagando] = useState(null);
   const [assinando, setAssinando] = useState(null);
 
+  const [falha, setFalha] = useState(null);
+  const toast = useToast();
+  const naTela = useRef(false);
+
+  /* `null` do banco é link que não vale. Exceção é rede: na abertura mostra
+     o erro; numa releitura, fica com o que já está na tela. */
   const carregar = useCallback(async () => {
+    setFalha(null);
     try {
-      setDados((await apiPortal.abrir(token)) ?? null);
-    } catch {
-      setDados(null);
+      const r = (await apiPortal.abrir(token)) ?? null;
+      naTela.current = Boolean(r);
+      setDados(r);
+    } catch (e) {
+      if (naTela.current) toast('Enviado! Só não deu para atualizar a tela — recarregue depois.');
+      else setFalha(e);
     }
-  }, [token]);
+  }, [token, toast]);
 
   useEffect(() => { carregar(); }, [carregar]);
+
+  if (falha) {
+    return (
+      <Moldura titulo="Acompanhamento">
+        <div className="rounded-xl border border-line bg-surface">
+          <Erro erro={falha} aoTentar={carregar} />
+        </div>
+      </Moldura>
+    );
+  }
 
   if (dados === undefined) {
     return <div className="grid min-h-dvh place-items-center"><Carregando texto="Abrindo…" /></div>;
@@ -114,14 +136,20 @@ function Filho({ f, escolinha, responsavel, onAvisar, onPagar, onAssinar }) {
   const pix = escolinha.chave_pix;
   const abertas = f.mensalidades.filter((m) => m.status === 'aberta');
 
+  const toast = useToast();
+
   // o jsPDF só entra para quem de fato baixa o recibo
   const recibo = async (m) => {
-    const { reciboPDF } = await import('../lib/pdf.js');
-    reciboPDF({
-      escolinha,
-      aluno: { nome: f.nome, turma_nome: f.turma, responsavel_nome: responsavel.nome },
-      mensalidade: m,
-    });
+    try {
+      const { reciboPDF } = await import('../lib/pdf.js');
+      await reciboPDF({
+        escolinha,
+        aluno: { nome: f.nome, turma_nome: f.turma, responsavel_nome: responsavel.nome },
+        mensalidade: m,
+      });
+    } catch {
+      toast('Não deu para gerar o recibo. Confira a internet e tente de novo.');
+    }
   };
 
   return (
@@ -156,7 +184,7 @@ function Filho({ f, escolinha, responsavel, onAvisar, onPagar, onAssinar }) {
             <b className="block font-semibold">Contrato de matrícula pendente</b>
             <span className="text-ink2">A escolinha pede o seu aceite. Leva um minuto.</span>
           </span>
-          <Btn className="w-full !min-h-9 !text-xs sm:w-auto" onClick={() => onAssinar(f)}>Ler e aceitar</Btn>
+          <Btn className="w-full !text-xs sm:w-auto" onClick={() => onAssinar(f)}>Ler e aceitar</Btn>
         </div>
       )}
 
@@ -206,13 +234,13 @@ function Filho({ f, escolinha, responsavel, onAvisar, onPagar, onAssinar }) {
               {m.status === 'aberta' && !m.avisado_em && (
                 <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
                   {escolinha.aceita_online ? (
-                    <Btn className="!min-h-9 !text-xs" onClick={() => onPagar(m)}>Pagar</Btn>
+                    <Btn className="!text-xs" onClick={() => onPagar(m)}>Pagar</Btn>
                   ) : pix ? (
-                    <Btn className="!min-h-9 !text-xs" onClick={() => onPagar(m)}>Pagar com Pix</Btn>
+                    <Btn className="!text-xs" onClick={() => onPagar(m)}>Pagar com Pix</Btn>
                   ) : null}
                   <Btn
                     variante="ghost"
-                    className={`!min-h-9 !text-xs ${pix || escolinha.aceita_online ? '' : 'col-span-2'}`}
+                    className={`!text-xs ${pix || escolinha.aceita_online ? '' : 'col-span-2'}`}
                     onClick={() => onAvisar(m)}
                   >
                     Já paguei
@@ -220,7 +248,7 @@ function Filho({ f, escolinha, responsavel, onAvisar, onPagar, onAssinar }) {
                 </div>
               )}
               {m.status === 'paga' && (
-                <Btn variante="ghost" className="w-full !min-h-9 !text-xs sm:w-auto" onClick={() => recibo(m)}>
+                <Btn variante="ghost" className="w-full !text-xs sm:w-auto" onClick={() => recibo(m)}>
                   Recibo
                 </Btn>
               )}
@@ -229,7 +257,8 @@ function Filho({ f, escolinha, responsavel, onAvisar, onPagar, onAssinar }) {
           })}
         </ul>
 
-        {pix && abertas.length > 0 && (
+        {/* com pagamento online, o Pix na chave geraria baixa manual à toa */}
+        {pix && !escolinha.aceita_online && abertas.length > 0 && (
           <p className="mt-3 rounded-lg bg-surface2 px-3 py-2.5 text-[12.5px] text-ink2">
             <b className="block text-[11px] tracking-[0.12em] text-ink3 uppercase">PIX da escolinha</b>
             <span className="tnum break-all">{pix}</span>
@@ -343,7 +372,7 @@ function AvisarPagamento({ token, mensalidade, onFechar, onPronto }) {
   );
 }
 
-function Moldura({ titulo, sub, children }) {
+function Moldura({ titulo, sub, children, escolinha }) {
   return (
     <div className="min-h-dvh bg-ground">
       <header className="bg-accent px-5 py-7 text-[#EFF6F0] sm:py-9">
@@ -357,8 +386,10 @@ function Moldura({ titulo, sub, children }) {
       </header>
       <main className="mx-auto max-w-[640px] px-4 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-5">
         {children}
+        <FalarComEscolinha whatsapp={escolinha?.whatsapp} />
         <p className="mt-4 text-center text-[11.5px] text-ink3">
           Este link é pessoal — mostra só os seus filhos. Não repasse.
+          {escolinha && <> · <AvisoDePrivacidade escolinha={escolinha} /></>}
         </p>
       </main>
     </div>
@@ -387,7 +418,7 @@ function PagarPix({ escolinha, mensalidade, onFechar, onAvisar }) {
           {nota && <span className="block text-xs">{nota}</span>}
         </p>
       </header>
-      <div className="space-y-3 p-5 pt-4">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5 pt-4">
         <Pix codigo={codigo} />
         <p className="text-center text-xs text-ink3">
           Pagou? Toque em “Já paguei” para avisar a escolinha — ela confere e confirma.

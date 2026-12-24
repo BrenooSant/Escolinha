@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Alerta, Btn, Carregando, useToast } from '../ui.jsx';
+import { Alerta, Btn, Carregando, Erro, useToast } from '../ui.jsx';
 import { useSessao } from '../estado/Sessao.jsx';
 import * as apiEquipe from '../api/equipe.js';
+import { esquecerConvite, guardarConvite } from '../lib/convitePendente.js';
 import Login, { Crest } from './Login.jsx';
 
 /* Convite para entrar na equipe técnica de uma escolinha. Quem abre já
@@ -13,13 +14,31 @@ export default function Convite() {
   const toast = useToast();
   const { sessao, carregando, recarregar, trocarEscolinha } = useSessao();
   const [convite, setConvite] = useState(undefined);
+  const [falha, setFalha] = useState(null);
   const [erro, setErro] = useState(null);
   const [entrando, setEntrando] = useState(false);
 
+  // sem conta ainda: guarda o convite para depois da confirmação do e-mail
   useEffect(() => {
-    if (!sessao) return;
-    apiEquipe.lerConvite(token).then((c) => setConvite(c ?? null)).catch(() => setConvite(null));
-  }, [token, sessao]);
+    if (!carregando && !sessao) guardarConvite(token);
+  }, [token, sessao, carregando]);
+
+  const ler = useCallback(async () => {
+    setFalha(null);
+    try {
+      const c = (await apiEquipe.lerConvite(token)) ?? null;
+      // convite que não serve mais não pode ficar puxando a pessoa de volta
+      if (!c || c.ja_e_membro || c.aceito || c.expirado) esquecerConvite();
+      setConvite(c);
+    } catch (e) {
+      setFalha(e);
+    }
+  }, [token]);
+
+  const logado = Boolean(sessao);
+  useEffect(() => {
+    if (logado) ler();
+  }, [logado, ler]);
 
   if (carregando) return <Moldura><Carregando /></Moldura>;
 
@@ -32,9 +51,18 @@ export default function Convite() {
         <div className="bg-accentsoft px-5 py-3 text-center text-[13px] font-semibold text-accentink">
           Entre ou crie sua conta para aceitar o convite da escolinha.
         </div>
-        <Login />
+        <Login convite />
       </>
     );
+  }
+
+  const sairDoConvite = () => {
+    esquecerConvite();
+    navegar('/');
+  };
+
+  if (falha) {
+    return <Moldura><Erro erro={falha} aoTentar={ler} /></Moldura>;
   }
 
   if (convite === undefined) return <Moldura><Carregando texto="Conferindo o convite…" /></Moldura>;
@@ -47,7 +75,7 @@ export default function Convite() {
         <p className="mt-2 text-[13px] text-ink3">
           O endereço pode ter sido digitado errado, ou a coordenação cancelou o convite.
         </p>
-        <Btn variante="ghost" className="mt-5 w-full" onClick={() => navegar('/')}>Voltar</Btn>
+        <Btn variante="ghost" className="mt-5 w-full" onClick={sairDoConvite}>Voltar</Btn>
       </Moldura>
     );
   }
@@ -60,12 +88,16 @@ export default function Convite() {
     ? 'Este convite expirou. Peça um novo à coordenação.'
     : null;
 
+  const gestor = convite.papel === 'dono';
+
   const aceitar = async () => {
     setErro(null);
     setEntrando(true);
     try {
       const id = await apiEquipe.aceitarConvite(token);
-      await recarregar();
+      esquecerConvite();
+      // já aceitou: se a releitura falhar, o app mostra o erro com "Tentar de novo"
+      await Promise.resolve(recarregar()).catch(() => {});
       trocarEscolinha(id);
       toast(`Bem-vindo à ${convite.escolinha}!`);
       navegar('/');
@@ -80,16 +112,17 @@ export default function Convite() {
       <span className="block text-3xl" aria-hidden="true">🤝</span>
       <h1 className="mt-3 text-2xl">{convite.escolinha}</h1>
       <p className="mt-2 text-[13px] text-ink3">
-        Você foi convidado para entrar como{' '}
-        <b>{convite.papel === 'dono' ? 'gestor' : 'professor'}</b>
-        {convite.cidade ? ` · ${convite.cidade}` : ''}. Aceitando, você passa a ver os atletas,
-        fazer chamada e acompanhar o financeiro desta escolinha.
+        Você foi convidado para entrar como <b>{gestor ? 'gestor' : 'professor'}</b>
+        {convite.cidade ? ` · ${convite.cidade}` : ''}. Aceitando, você passa a{' '}
+        {gestor
+          ? 'ver os atletas, fazer a chamada e acompanhar o financeiro desta escolinha.'
+          : 'ver os atletas e fazer a chamada desta escolinha.'}
       </p>
 
       {bloqueio ? (
         <>
           <div className="mt-4"><Alerta tom="warn">{bloqueio}</Alerta></div>
-          <Btn className="mt-4 w-full" onClick={() => navegar('/')}>Ir para o painel</Btn>
+          <Btn className="mt-4 w-full" onClick={sairDoConvite}>Ir para o painel</Btn>
         </>
       ) : (
         <>
@@ -98,8 +131,8 @@ export default function Convite() {
             Aceitar convite
           </Btn>
           <button
-            onClick={() => navegar('/')}
-            className="mt-3 block w-full text-center text-xs font-semibold text-ink3 hover:text-accent"
+            onClick={sairDoConvite}
+            className="mt-3 block min-h-11 w-full text-center text-xs font-semibold text-ink3 hover:text-accent"
           >
             Agora não
           </button>

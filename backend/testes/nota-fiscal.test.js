@@ -56,19 +56,27 @@ describe.skipIf(!rodar)('nota fiscal', () => {
   let mes = 0;
   const competencia = () => `2026-${String(++mes).padStart(2, '0')}-01`;
 
+  /* 'paga' direto na tabela é recusado (a baixa precisa do caixa): nasce
+     em aberto e recebe baixa pelo caminho de verdade. */
   const mensalidadePaga = async (valor = 15000) => {
-    const { data, error } = await gestor
+    const { data: m, error } = await gestor
       .from('mensalidades')
       .insert({
         escolinha_id: esc.id, aluno_id: aluno.id, competencia: competencia(),
-        valor_centavos: valor, vencimento: emDias(-2), status: 'paga',
-        valor_pago_centavos: valor, pago_em: hoje(),
+        valor_centavos: valor, vencimento: emDias(-2),
       })
-      .select()
+      .select('id')
       .single();
     if (error) throw new Error('mensalidade: ' + error.message);
-    return data;
+    const { error: e2 } = await gestor.rpc('registrar_pagamento', {
+      p_mensalidade: m.id, p_metodo: 'pix', p_data: hoje(), p_valor: valor,
+    });
+    if (e2) throw new Error('baixa: ' + e2.message);
+    return (await gestor.from('mensalidades').select('*').eq('id', m.id).single()).data;
   };
+
+  // o gestor não lê o token do webhook; o Asaas de mentira guarda o que recebeu
+  let tokenWebhook;
 
   const ligar = (ativo = true) =>
     gestor.from('config_fiscal').update({
@@ -148,6 +156,7 @@ describe.skipIf(!rodar)('nota fiscal', () => {
         Authorization: `Bearer ${jwt}`,
       });
       if (r.status !== 200) throw new Error('conectar o Asaas: ' + (await r.text()));
+      tokenWebhook = (await estadoDoFalso()).webhooks.at(-1).authToken;
     });
 
     it('o professor não configura', async () => {
@@ -266,15 +275,12 @@ describe.skipIf(!rodar)('nota fiscal', () => {
   describe('o webhook da prefeitura', () => {
     let nota;
 
-    const evento = async (tipo, extra = {}) => {
-      const { data: conta } = await gestor
-        .from('asaas_conta').select('webhook_token').eq('escolinha_id', esc.id).single();
-      return chamar(
+    const evento = async (tipo, extra = {}) =>
+      chamar(
         'asaas-webhook',
         { id: `evt_nf_${tipo}_${Date.now()}`, event: tipo, invoice: { id: nota.asaas_id, ...extra } },
-        { 'asaas-access-token': conta.webhook_token }
+        { 'asaas-access-token': tokenWebhook }
       );
-    };
 
     beforeAll(async () => {
       const m = await mensalidadePaga(20000);

@@ -6,10 +6,19 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# A concorrência é por job, e o `banco` fica de fora de propósito: ele
+# escreve no projeto de produção e apaga no fim. Cancelado no meio, deixa
+# escolinhas de teste para trás.
 jobs:
   unidade:
     name: Unidade e renderização
     runs-on: ubuntu-latest
+    concurrency:
+      group: unidade-${{ github.ref }}
+      cancel-in-progress: true
     defaults:
       run:
         working-directory: frontend
@@ -17,7 +26,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
@@ -37,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: backend/testes/package-lock.json
       - run: npm ci
@@ -50,13 +59,16 @@ jobs:
           TESTE_SENHA: ${{ secrets.TESTE_SENHA }}
 
   asaas:
-    name: Pagamento e nota fiscal (Asaas de mentira)
+    name: Integração completa no Supabase local (Asaas de mentira)
     runs-on: ubuntu-latest
+    concurrency:
+      group: local-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: backend/testes/package-lock.json
       - uses: supabase/setup-cli@v1
@@ -99,7 +111,9 @@ jobs:
           done
           echo 'as Edge Functions não subiram'; tail -30 /tmp/serve.log; exit 1
 
-      - name: Testes do pagamento, da nota fiscal, dos limites públicos e das rotinas
+      # A suíte inteira, contra as migrations DESTE branch: o job `banco`
+      # fala com a produção, que ainda não tem o que o PR traz.
+      - name: Testes de integração
         working-directory: backend/testes
         run: |
           CHAVE=$(supabase --workdir .. status -o json \
@@ -110,4 +124,4 @@ jobs:
           # delas só roda contra um Postgres local
           SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY="$CHAVE" \
           BANCO_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
-            npx vitest run asaas.test.js nota-fiscal.test.js matricula.test.js leads.test.js rotinas.test.js
+            npm test
