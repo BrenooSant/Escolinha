@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Alerta, Btn, Confirmar, Erro, Esqueleto, Eyebrow, Field, Input, Jersey, Panel,
+  Alerta, Btn, Confirmar, Espera, Eyebrow, Field, Input, Jersey, Panel,
   Select, Sheet, SheetFoot, Tag, useToast,
 } from '../ui.jsx';
 import { PageHead } from '../Shell.jsx';
@@ -89,10 +89,8 @@ export default function Agenda() {
         <Btn onClick={() => setNovo(true)} className="!flex-[2] sm:!flex-none">+ Agendar</Btn>
       </PageHead>
 
-      {agenda.isError ? (
-        <Erro erro={agenda.error} aoTentar={agenda.refetch} />
-      ) : agenda.isPending ? (
-        <Esqueleto linhas={5} />
+      {agenda.data === undefined ? (
+        <Espera de={agenda} linhas={5} />
       ) : (
         <>
           {/* celular: dias empilhados · desktop: 7 colunas */}
@@ -166,12 +164,12 @@ export default function Agenda() {
         </>
       )}
 
-      <Panel className="mt-4" titulo="Turmas" extra={<Tag>{turmas.data?.length ?? 0} categorias</Tag>}>
-        {turmas.isPending ? (
-          <Esqueleto linhas={4} />
+      <Panel className="mt-4" titulo="Turmas" extra={<Tag>{turmas.data?.length ?? '—'} categorias</Tag>}>
+        {turmas.data === undefined ? (
+          <Espera de={turmas} linhas={4} />
         ) : (
           <ul>
-            {(turmas.data ?? []).map((t) => (
+            {turmas.data.map((t) => (
               <li
                 key={t.id}
                 className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3 last:border-b-0"
@@ -289,7 +287,7 @@ function FormTreino({ aberto, treino, turmas, onFechar }) {
 
   const salvar = useAcao(
     (dados) => (editando ? apiAgenda.salvar(treino.id, dados) : apiAgenda.criar(escolinhaId, dados)),
-    { sucesso: () => { toast(editando ? 'Treino remarcado' : 'Agendado'); onFechar(); } }
+    { silencioso: true, sucesso: () => { toast(editando ? 'Treino remarcado' : 'Agendado'); onFechar(); } }
   );
 
   const enviar = (e) => {

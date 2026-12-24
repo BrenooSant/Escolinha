@@ -43,10 +43,12 @@ const DESTAQUES = [
   ['Matrícula', 'um link só para os pais preencherem a ficha'],
 ];
 
-export default function Login() {
+/* `convite`: aberto pela tela de convite. A conta é de professor, que entra
+   na escolinha de outra pessoa — não se cria escolinha nenhuma. */
+export default function Login({ convite = false }) {
   const toast = useToast();
-  const { recarregar, trocarEscolinha } = useSessao();
-  const [cadastro, setCadastro] = useState(false);
+  const { recarregar, trocarEscolinha, setCadastrando } = useSessao();
+  const [cadastro, setCadastro] = useState(convite);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState(null);
   const [aviso, setAviso] = useState(null);
@@ -60,12 +62,15 @@ export default function Login() {
     const f = new FormData(e.currentTarget);
     try {
       if (cadastro) {
+        if (!convite) setCadastrando?.(true);
         const r = await apiAuth.cadastrar({
           email: f.get('email').trim(),
           senha: f.get('senha'),
           nome: f.get('nome').trim(),
-          escolinha: f.get('escolinha').trim(),
-          cidade: f.get('cidade').trim(),
+          ...(!convite && {
+            escolinha: f.get('escolinha').trim(),
+            cidade: f.get('cidade').trim(),
+          }),
         });
         if (r.confirmarEmail) {
           setAviso('Conta criada. Confirme o e-mail que enviamos e depois entre por aqui.');
@@ -73,6 +78,8 @@ export default function Login() {
         } else {
           // o aceite marcado no cadastro vale; se falhar, o portão pede de novo
           await apiTermos.aceitar(VERSAO_TERMOS).catch(() => {});
+          // no convite, quem segue daqui é a própria tela de convite
+          if (convite) return;
           // O provedor já leu a sessão antes da escolinha existir; sem
           // este recarregar, o app cai na tela de "crie a sua escolinha"
           // e o professor acaba criando uma segunda.
@@ -88,6 +95,7 @@ export default function Login() {
       setErro(err.message);
     } finally {
       setEnviando(false);
+      setCadastrando?.(false);
     }
   };
 
@@ -115,11 +123,12 @@ export default function Login() {
           <h1 className="max-w-[11ch] text-3xl leading-none font-bold text-balance sm:text-4xl lg:text-[clamp(34px,4.4vw,54px)]">
             A escolinha inteira numa tela só.
           </h1>
-          <p className="mt-3 max-w-[34ch] text-sm text-[#CFE3D6] lg:mt-4">
+          {/* no celular, só o título: o formulário tem de aparecer sem rolar */}
+          <p className="mt-4 hidden max-w-[34ch] text-sm text-[#CFE3D6] lg:block">
             Chamada do treino, mensalidades e cobrança dos responsáveis — sem caderno, sem planilha.
           </p>
         </div>
-        <div className="relative mt-6 grid gap-3 border-t border-[#EFF6F0]/20 pt-4 sm:grid-cols-3 lg:mt-0 lg:pt-5">
+        <div className="relative hidden gap-3 border-t border-[#EFF6F0]/20 pt-5 lg:grid lg:grid-cols-3">
           {DESTAQUES.map(([titulo, texto]) => (
             <div key={titulo}>
               <b className="block font-display text-[15px] font-semibold tracking-wide uppercase">{titulo}</b>
@@ -148,9 +157,15 @@ export default function Login() {
             ))}
           </div>
 
-          <h2 className="text-2xl">{cadastro ? 'Crie a sua escolinha' : 'Bom treino, professor'}</h2>
+          <h2 className="text-2xl">
+            {!cadastro ? 'Bom treino, professor' : convite ? 'Crie sua conta de professor' : 'Crie a sua escolinha'}
+          </h2>
           <p className="mt-1 mb-5 text-[13px] text-ink3">
-            {cadastro ? 'Leva menos de um minuto para começar.' : 'Acesse o painel da escolinha.'}
+            {!cadastro
+              ? 'Acesse o painel da escolinha.'
+              : convite
+              ? 'Depois é só aceitar o convite.'
+              : 'Leva menos de um minuto para começar.'}
           </p>
 
           <form onSubmit={enviar} className="space-y-3.5">
@@ -159,12 +174,16 @@ export default function Login() {
                 <Field label="Seu nome">
                   <Input name="nome" required minLength={2} placeholder="Ricardo Menezes" autoComplete="name" />
                 </Field>
-                <Field label="Nome da escolinha">
-                  <Input name="escolinha" required minLength={2} placeholder="Craque do Amanhã" />
-                </Field>
-                <Field label="Cidade">
-                  <Input name="cidade" placeholder="Goiânia, GO" autoComplete="address-level2" />
-                </Field>
+                {!convite && (
+                  <>
+                    <Field label="Nome da escolinha">
+                      <Input name="escolinha" required minLength={2} placeholder="Craque do Amanhã" />
+                    </Field>
+                    <Field label="Cidade">
+                      <Input name="cidade" placeholder="Goiânia, GO" autoComplete="address-level2" />
+                    </Field>
+                  </>
+                )}
               </>
             )}
             <Field label="E-mail">

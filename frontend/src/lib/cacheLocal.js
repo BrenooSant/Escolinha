@@ -42,8 +42,10 @@ export const opcoesDePersistencia = {
   // muda quando o formato dos dados mudar, para não abrir cache velho
   buster: 'v1',
   dehydrateOptions: {
+    /* Pelo dado, não pelo status: um refetch que falha deixa a consulta
+       em 'error' com o dado bom, e ele não pode sumir do aparelho. */
     shouldDehydrateQuery: (q) =>
-      q.state.status === 'success' && GUARDAR_NO_APARELHO.has(q.queryKey[0]),
+      q.state.data !== undefined && GUARDAR_NO_APARELHO.has(q.queryKey[0]),
   },
 };
 

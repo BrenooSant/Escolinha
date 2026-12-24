@@ -88,7 +88,7 @@ export default function Shell({ children }) {
 
   const Selo = ({ chave, className = '' }) =>
     selos[chave] > 0 ? (
-      <span className={`rounded-full bg-bad px-1.5 text-[11px] font-bold text-white ${className}`}>
+      <span className={`rounded-full bg-bad px-1.5 text-[11px] font-bold text-on-accent ${className}`}>
         {selos[chave]}
       </span>
     ) : null;
@@ -152,8 +152,13 @@ export default function Shell({ children }) {
 
       {/* ---------- topo (celular) ---------- */}
       <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-surface/95 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur lg:hidden">
-        <button onClick={() => setTrocador(true)} className="flex min-w-0 items-center gap-2 text-left">
-          <Crest tom="escuro" className="!text-[15px] text-ink" />
+        <button
+          onClick={() => setTrocador(true)}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
+          title="Trocar de escolinha ou abrir outra unidade"
+        >
+          <b className="truncate font-display text-[17px] font-semibold text-ink">{escolinha?.nome}</b>
+          {escolinhas.length > 1 && <Icon nome="trocar" className="size-4 shrink-0 text-ink3" />}
         </button>
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface2 text-xs font-bold text-ink2">
           {iniciais(perfil?.nome)}

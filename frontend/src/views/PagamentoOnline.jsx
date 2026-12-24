@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alerta, Btn, Confirmar, Esqueleto, Field, Input, Panel, Tag, useToast } from '../ui.jsx';
+import { Alerta, Btn, Confirmar, Espera, Field, Input, Panel, Tag, useToast } from '../ui.jsx';
 import { useAcao, useConexaoAsaas } from '../hooks/dados.js';
 import { useSessao } from '../estado/Sessao.jsx';
 import * as apiAsaas from '../api/asaas.js';
@@ -20,6 +20,7 @@ export default function PagamentoOnline() {
   const [desconectando, setDesconectando] = useState(false);
 
   const conectar = useAcao((c) => apiAsaas.conectar(escolinhaId, c), {
+    silencioso: true,
     sucesso: (r) => {
       setChave('');
       conexao.refetch();
@@ -31,7 +32,8 @@ export default function PagamentoOnline() {
     sucesso: () => { setDesconectando(false); conexao.refetch(); toast('Conta desconectada'); },
   });
 
-  if (conexao.isPending) return <Panel titulo="Pagamento pelo link"><Esqueleto linhas={3} /></Panel>;
+  // null é "desligado"; undefined é "não sei"
+  if (conexao.data === undefined) return <Panel titulo="Pagamento pelo link"><Espera de={conexao} /></Panel>;
 
   const c = conexao.data;
 

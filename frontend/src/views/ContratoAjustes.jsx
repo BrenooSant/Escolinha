@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alerta, Btn, Esqueleto, Panel, Sheet, SheetFoot, Tag, Textarea, useToast } from '../ui.jsx';
+import { Alerta, Btn, Espera, Panel, Sheet, SheetFoot, Tag, Textarea, useToast } from '../ui.jsx';
 import { useAcao, useAlunos } from '../hooks/dados.js';
 import { useSessao } from '../estado/Sessao.jsx';
 import * as apiContrato from '../api/contrato.js';
@@ -29,6 +29,7 @@ export default function ContratoAjustes() {
   }, [vigente.isSuccess, vigente.data]);
 
   const publicar = useAcao((t) => apiContrato.publicar(escolinhaId, t), {
+    silencioso: true,
     sucesso: (m) => { vigente.refetch(); toast(`Versão ${m.versao} salva — vale para os próximos aceites`); },
   });
   const alternar = useAcao((exige) => salvarEscolinha(escolinhaId, { exige_contrato: exige }), {
@@ -45,7 +46,8 @@ export default function ContratoAjustes() {
     return { assinados, pendentes: lista.length - assinados };
   }, [alunos.data]);
 
-  if (vigente.isPending) return <Panel titulo="Contrato de matrícula"><Esqueleto linhas={3} /></Panel>;
+  // sem saber o que está em uso, o editor vazio viraria uma versão nova
+  if (vigente.data === undefined) return <Panel titulo="Contrato de matrícula"><Espera de={vigente} /></Panel>;
 
   const mudou = texto.trim() !== (vigente.data?.texto ?? '').trim();
   const salvar = () => {

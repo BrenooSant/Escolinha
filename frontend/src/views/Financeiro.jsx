@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Alerta, Btn, Confirmar, Erro, Esqueleto, Field, Input, Panel, Select, Sheet,
+  Alerta, Btn, Confirmar, Espera, Field, Input, Panel, Select, Sheet,
   SheetFoot, Tag, Tile, Vazio, useToast,
 } from '../ui.jsx';
 import { PageHead } from '../Shell.jsx';
@@ -189,9 +189,11 @@ export default function Financeiro() {
     sucesso: () => { toast('Lançamento removido'); setApagando(null); },
   });
 
-  if (painel.isPending) return <Esqueleto linhas={6} />;
-  if (painel.isError) return <Erro erro={painel.error} aoTentar={painel.refetch} />;
+  if (painel.data === undefined) return <Espera de={painel} linhas={6} />;
 
+  /* Sem o dado, traço — zero seria afirmar que não entrou nada. */
+  const temCaixa = lancamentos.data !== undefined;
+  const temMensalidades = mensalidades.data !== undefined;
 
   const exportar = () => {
     exportarCSV(
@@ -215,7 +217,7 @@ export default function Financeiro() {
             : `Caixa de ${dataCurta(periodo.de)} a ${dataCurta(periodo.ate)}`
         }
       >
-        <Btn variante="ghost" onClick={exportar}>Exportar CSV</Btn>
+        <Btn variante="ghost" onClick={exportar} disabled={!temCaixa}>Exportar CSV</Btn>
         <Btn onClick={() => setNovo(true)}>+ Lançamento</Btn>
       </PageHead>
 
@@ -227,18 +229,18 @@ export default function Financeiro() {
       />
 
       <div className="mb-4 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        <Tile rotulo="Entradas" valor={brlCurto(totais.entradas)} nota="mensalidades e outras receitas" cor="text-ok" />
-        <Tile rotulo="Saídas" valor={brlCurto(totais.saidas)} nota="campo, material, arbitragem" />
+        <Tile rotulo="Entradas" valor={temCaixa ? brlCurto(totais.entradas) : '—'} nota="mensalidades e outras receitas" cor="text-ok" />
+        <Tile rotulo="Saídas" valor={temCaixa ? brlCurto(totais.saidas) : '—'} nota="campo, material, arbitragem" />
         <Tile
           rotulo="Saldo"
-          valor={brlCurto(totais.saldo)}
+          valor={temCaixa ? brlCurto(totais.saldo) : '—'}
           cor={totais.saldo < 0 ? 'text-bad' : ''}
-          nota={totais.saldo < 0 ? 'no vermelho' : 'no azul'}
+          nota={!temCaixa ? 'sem dados' : totais.saldo < 0 ? 'no vermelho' : 'no azul'}
         />
         <Tile
           rotulo="A receber"
-          valor={brlCurto(aReceber.total)}
-          nota={`${aReceber.quantas} mensalidade${aReceber.quantas === 1 ? '' : 's'} em aberto`}
+          valor={temMensalidades ? brlCurto(aReceber.total) : '—'}
+          nota={temMensalidades ? `${aReceber.quantas} mensalidade${aReceber.quantas === 1 ? '' : 's'} em aberto` : 'sem dados'}
           alerta
         />
       </div>
@@ -247,8 +249,8 @@ export default function Financeiro() {
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-start">
         <Panel titulo="Entradas x saídas" extra={<Tag>6 meses até {mesCurto(periodo.ate)}</Tag>} corpo>
-          {daSerie.isPending ? (
-            <Esqueleto linhas={2} className="!p-0" />
+          {daSerie.data === undefined ? (
+            <Espera de={daSerie} linhas={2} className="!p-0" />
           ) : (
             <>
               <div className="grid h-44 grid-cols-6 items-end gap-2 pt-2 sm:gap-3.5">
@@ -276,10 +278,10 @@ export default function Financeiro() {
           )}
         </Panel>
 
-        <Panel titulo="Últimos lançamentos" extra={<Tag>{lancamentos.data?.length ?? 0}</Tag>}>
-          {lancamentos.isPending ? (
-            <Esqueleto linhas={5} />
-          ) : lancamentos.data?.length ? (
+        <Panel titulo="Últimos lançamentos" extra={<Tag>{lancamentos.data?.length ?? '—'}</Tag>}>
+          {!temCaixa ? (
+            <Espera de={lancamentos} linhas={5} />
+          ) : lancamentos.data.length ? (
             <>
             <ul className="max-h-96 overflow-y-auto">
               {lancamentos.data.slice(0, mostrados).map((l) => (
@@ -304,7 +306,8 @@ export default function Financeiro() {
                     <button
                       onClick={() => setApagando(l)}
                       title="Apagar lançamento"
-                      className="shrink-0 px-1 text-ink3 transition hover:text-bad lg:opacity-0 lg:group-hover:opacity-100"
+                      aria-label={`Apagar ${l.descricao}`}
+                      className="-mr-3 grid size-11 shrink-0 place-items-center text-ink3 transition hover:text-bad lg:opacity-0 lg:group-hover:opacity-100"
                     >
                       ✕
                     </button>
@@ -337,9 +340,9 @@ export default function Financeiro() {
           </Btn>
         }
       >
-        {mensalidades.isPending || turmas.isPending ? (
-          <Esqueleto linhas={4} />
-        ) : !mensalidades.data?.length ? (
+        {!temMensalidades || turmas.data === undefined ? (
+          <Espera de={[mensalidades, turmas]} linhas={4} />
+        ) : !mensalidades.data.length ? (
           <Vazio
             icone="💸"
             titulo="Nenhuma mensalidade neste mês"
@@ -414,7 +417,7 @@ function FormLancamento({ aberto, lancamento, onFechar }) {
       editando
         ? apiFinanceiro.salvarLancamento(lancamento.id, dados)
         : apiFinanceiro.criarLancamento(escolinhaId, dados),
-    { sucesso: () => { toast(editando ? 'Lançamento atualizado' : 'Lançamento registrado'); onFechar(); } }
+    { silencioso: true, sucesso: () => { toast(editando ? 'Lançamento atualizado' : 'Lançamento registrado'); onFechar(); } }
   );
 
   const enviar = (e) => {
@@ -544,8 +547,8 @@ function Contas({ onEditar, onApagar, onNova }) {
       ),
   });
 
-  if (contas.isPending) return <Panel titulo="Contas a pagar e receber" className="mb-4"><Esqueleto linhas={2} /></Panel>;
-  const lista = contas.data ?? [];
+  if (contas.data === undefined) return <Panel titulo="Contas a pagar e receber" className="mb-4"><Espera de={contas} linhas={2} /></Panel>;
+  const lista = contas.data;
   const aPagar = lista.filter((c) => c.tipo === 'saida').reduce((t, c) => t + c.valor_centavos, 0);
   const aReceber = lista.filter((c) => c.tipo === 'entrada').reduce((t, c) => t + c.valor_centavos, 0);
 
@@ -595,7 +598,7 @@ function Contas({ onEditar, onApagar, onNova }) {
                     <span className="flex-1" />
                     <button
                       onClick={() => onApagar(c)}
-                      className="px-1 text-ink3 transition hover:text-bad"
+                      className="grid size-11 shrink-0 place-items-center text-ink3 transition hover:text-bad"
                       aria-label={`Apagar ${c.descricao}`}
                     >
                       ✕

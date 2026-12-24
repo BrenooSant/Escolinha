@@ -8,7 +8,11 @@
   --c-line: #d9dfd0;
   --c-ink: #141a12;
   --c-ink2: #4a5546;
-  --c-ink3: #7c8776;
+  --c-ink3: #5f6a59;
+  --c-on-accent: #ffffff;
+  --c-brand: #14653b;
+  --c-on-brand: #ffffff;
+  --c-overlay: rgb(0 0 0 / 0.55);
   --c-accent: #14653b;
   --c-accent-ink: #0c4526;
   --c-accent-soft: #ddebe1;
@@ -29,7 +33,8 @@
     --c-line: #2c3329;
     --c-ink: #eaefe5;
     --c-ink2: #a8b2a3;
-    --c-ink3: #76806f;
+    --c-ink3: #858f7e;
+    --c-on-accent: #0f130d;
     --c-accent: #43a970;
     --c-accent-ink: #96e3b4;
     --c-accent-soft: #17301f;
@@ -53,6 +58,10 @@
   --color-ink2: var(--c-ink2);
   --color-ink3: var(--c-ink3);
   --color-accent: var(--c-accent);
+  --color-on-accent: var(--c-on-accent);
+  --color-brand: var(--c-brand);
+  --color-on-brand: var(--c-on-brand);
+  --color-overlay: var(--c-overlay);
   --color-accentink: var(--c-accent-ink);
   --color-accentsoft: var(--c-accent-soft);
   --color-ok: var(--c-ok);

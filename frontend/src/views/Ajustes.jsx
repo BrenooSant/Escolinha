@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
-  Alerta, Btn, Confirmar, Erro, Esqueleto, Field, Input, Panel, Select, Sheet,
+  Alerta, Btn, Confirmar, Espera, Field, Input, Panel, Select, Sheet,
   SheetFoot, Tag, useToast,
 } from '../ui.jsx';
 import { PageHead } from '../Shell.jsx';
@@ -67,6 +68,7 @@ function DadosEscolinha() {
   const [erro, setErro] = useState(null);
 
   const salvar = useAcao((dados) => salvarEscolinha(escolinha.id, dados), {
+    silencioso: true,
     sucesso: async () => { await recarregar(); toast('Dados da escolinha salvos'); },
   });
 
@@ -99,6 +101,7 @@ function DadosEscolinha() {
         cidade: f.get('cidade').trim() || null,
         local_padrao: f.get('local_padrao').trim() || null,
         chave_pix: f.get('chave_pix').trim() || null,
+        whatsapp: f.get('whatsapp').trim() || null,
         dia_vencimento: Number(f.get('dia_vencimento')),
         tolerancia_atraso: tolerancia,
         bloqueio_inadimplencia: modo,
@@ -136,6 +139,15 @@ function DadosEscolinha() {
         </Field>
         <Field label="Chave PIX" dica="Entra automaticamente na mensagem de cobrança.">
           <Input name="chave_pix" defaultValue={escolinha.chave_pix ?? ''} placeholder="12.345.678/0001-90" />
+        </Field>
+        <Field label="WhatsApp da escolinha">
+          <Input
+            name="whatsapp"
+            inputMode="tel"
+            defaultValue={escolinha.whatsapp ?? ''}
+            onChange={(e) => { e.target.value = mascaraTelefone(e.target.value); }}
+            placeholder="(62) 99000-0000"
+          />
         </Field>
         <Field label="Mensalidade vence todo dia">
           <Select name="dia_vencimento" defaultValue={String(escolinha.dia_vencimento)}>
@@ -199,21 +211,28 @@ function Turmas() {
     sucesso: () => { toast('Turma removida'); setApagando(null); },
   });
 
+  /* "Primeiros passos" do painel manda direto para cá. */
+  const { state } = useLocation();
+  const ancora = useRef(null);
+  const carregou = turmas.data !== undefined;
+  useEffect(() => {
+    if (state?.secao === 'turmas' && carregou) ancora.current?.scrollIntoView?.();
+  }, [state, carregou]);
+
   return (
     <>
+      <div ref={ancora} className="scroll-mt-20" />
       <Panel
         titulo="Turmas"
         extra={gestor && <Btn variante="ghost" className="!min-h-8 !px-3 !text-xs" onClick={() => setNova(true)}>+ Nova turma</Btn>}
       >
-        {turmas.isPending ? (
-          <Esqueleto linhas={4} />
-        ) : turmas.isError ? (
-          <Erro erro={turmas.error} aoTentar={turmas.refetch} />
+        {turmas.data === undefined ? (
+          <Espera de={turmas} linhas={4} />
         ) : (
           <ul>
-            {(turmas.data ?? []).map((t) => (
+            {turmas.data.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3 last:border-b-0">
-                <div className="min-w-0 flex-1">
+                <div className="w-full min-w-0 sm:w-auto sm:flex-1">
                   <b className="block text-[13px] font-semibold">{t.nome}</b>
                   <small className="block text-xs text-ink3">
                     {t.horarios?.length
@@ -228,7 +247,7 @@ function Turmas() {
                     <Btn variante="ghost" className="!min-h-9 !px-3 !text-xs" onClick={() => setEditando(t)}>Editar</Btn>
                     <button
                       onClick={() => setApagando(t)}
-                      className="px-1 text-ink3 transition hover:text-bad"
+                      className="ml-auto grid size-11 shrink-0 place-items-center text-ink3 transition hover:text-bad sm:ml-0"
                       title="Apagar turma"
                       aria-label={`Apagar ${t.nome}`}
                     >
@@ -289,7 +308,7 @@ function FormTurma({ aberto, turma, onFechar }) {
       await apiTurmas.definirHorarios(t.id, grade);
       return t;
     },
-    { sucesso: () => { toast(editando ? 'Turma atualizada' : 'Turma criada'); onFechar(); } }
+    { silencioso: true, sucesso: () => { toast(editando ? 'Turma atualizada' : 'Turma criada'); onFechar(); } }
   );
 
   const enviar = (e) => {
@@ -371,7 +390,7 @@ function FormTurma({ aberto, turma, onFechar }) {
               <button
                 type="button"
                 onClick={() => setHorarios((l) => l.filter((_, j) => j !== i))}
-                className="mb-1 px-2 py-2.5 text-ink3 transition hover:text-bad"
+                className="grid size-11 shrink-0 place-items-center text-ink3 transition hover:text-bad"
                 aria-label="Remover horário"
               >
                 ✕
@@ -412,7 +431,7 @@ function Quesitos() {
 
   const criar = useAcao(
     (nome) => apiAvaliacoes.criarQuesito(escolinhaId, nome, (quesitos.data?.length ?? 0) + 1),
-    { sucesso: () => { setNovo(''); toast('Quesito criado'); } }
+    { silencioso: true, sucesso: () => { setNovo(''); toast('Quesito criado'); } }
   );
 
   const apagar = useAcao(() => apiAvaliacoes.apagarQuesito(apagando.id), {
@@ -428,21 +447,21 @@ function Quesitos() {
 
   return (
     <>
-      <Panel titulo="Quesitos de avaliação" extra={<Tag>{quesitos.data?.length ?? 0}</Tag>}>
+      <Panel titulo="Quesitos de avaliação" extra={<Tag>{quesitos.data?.length ?? '—'}</Tag>}>
         <p className="border-b border-line px-4 py-2.5 text-xs text-ink3">
           O que você olha quando avalia um atleta. Cada avaliação dá nota de 1 a 5 em cada um.
         </p>
 
-        {quesitos.isPending ? (
-          <Esqueleto linhas={3} />
+        {quesitos.data === undefined ? (
+          <Espera de={quesitos} />
         ) : (
           <ul>
-            {(quesitos.data ?? []).map((q) => (
+            {quesitos.data.map((q) => (
               <li key={q.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
                 <b className="min-w-0 flex-1 truncate text-[13px] font-semibold">{q.nome}</b>
                 <button
                   onClick={() => setApagando(q)}
-                  className="px-1 text-ink3 transition hover:text-bad"
+                  className="-mr-2 grid size-11 shrink-0 place-items-center text-ink3 transition hover:text-bad"
                   aria-label={`Apagar ${q.nome}`}
                 >
                   ✕
@@ -491,6 +510,7 @@ function Equipe() {
   const dono = escolinha?.papel === 'dono';
 
   const convidar = useAcao((dados) => apiEquipe.convidar(escolinhaId, dados), {
+    silencioso: true,
     sucesso: (c) => {
       setEmail('');
       copiarLink(c.token);
@@ -532,12 +552,12 @@ function Equipe() {
 
   return (
     <>
-      <Panel titulo="Equipe técnica" extra={<Tag>{equipe.data?.length ?? 0}</Tag>}>
-        {equipe.isPending ? (
-          <Esqueleto linhas={2} />
+      <Panel titulo="Equipe técnica" extra={<Tag>{equipe.data?.length ?? '—'}</Tag>}>
+        {equipe.data === undefined ? (
+          <Espera de={equipe} linhas={2} />
         ) : (
           <ul>
-            {(equipe.data ?? []).map((m) => (
+            {equipe.data.map((m) => (
               <li key={m.perfil?.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3 last:border-b-0">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface2 text-xs font-bold text-ink2">
                   {iniciais(m.perfil?.nome)}
@@ -569,7 +589,7 @@ function Equipe() {
                 {dono && m.perfil?.id !== perfil?.id && (
                   <button
                     onClick={() => setRemovendo(m)}
-                    className="px-1 text-ink3 transition hover:text-bad"
+                    className="grid size-11 shrink-0 place-items-center text-ink3 transition hover:text-bad"
                     aria-label={`Remover ${m.perfil?.nome}`}
                   >
                     ✕
@@ -585,20 +605,27 @@ function Equipe() {
             <form onSubmit={enviar} className="border-t border-line p-4">
               <p className="mb-2.5 text-xs text-ink3">
                 Gere um link de convite e mande para o professor. Ele cria a conta (ou entra na
-                dele) e o link o coloca na equipe. Vale 14 dias, e serve uma vez só.
+                dele) e o link o coloca na equipe. Vale 14 dias, e serve uma vez só. Se preencher o
+                e-mail, só a conta com esse e-mail consegue aceitar.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Input
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   type="email"
-                  placeholder="E-mail dele (opcional, só para você lembrar)"
+                  placeholder="E-mail dele (opcional)"
                   className="min-w-0 flex-1"
                 />
                 <Btn type="submit" carregando={convidar.isPending}>Gerar convite</Btn>
               </div>
               {erro && <div className="mt-2"><Alerta>{erro}</Alerta></div>}
             </form>
+
+            {convites.data === undefined && (
+              <div className="border-t border-line">
+                <Espera de={convites} linhas={1} />
+              </div>
+            )}
 
             {convites.data?.length > 0 && (
               <ul className="border-t border-line">
@@ -619,7 +646,7 @@ function Equipe() {
                     </Btn>
                     <button
                       onClick={() => cancelar.mutate(c.id)}
-                      className="px-1 text-ink3 transition hover:text-bad"
+                      className="grid size-11 shrink-0 place-items-center text-ink3 transition hover:text-bad"
                       aria-label="Cancelar convite"
                     >
                       ✕
@@ -663,6 +690,7 @@ function ZonaDeRisco() {
   const [baixou, setBaixou] = useState(false);
 
   const exportar = useAcao(() => exportarTudo(escolinha.id), {
+    silencioso: true,
     sucesso: (dados) => {
       const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -679,6 +707,7 @@ function ZonaDeRisco() {
   });
 
   const encerrar = useAcao(() => encerrarEscolinha(escolinha.id, confirmacao), {
+    silencioso: true,
     sucesso: async () => {
       const sobraram = escolinhas.filter((e) => e.id !== escolinha.id);
       await recarregar();
@@ -757,10 +786,12 @@ function Conta() {
   useEffect(() => setTelefone(perfil?.telefone ?? ''), [perfil]);
 
   const salvar = useAcao((dados) => apiAuth.salvarPerfil(dados), {
+    silencioso: true,
     sucesso: async () => { await recarregar(); toast('Perfil salvo'); },
   });
 
   const trocar = useAcao((senha) => apiAuth.trocarSenha(senha), {
+    silencioso: true,
     sucesso: () => toast('Senha alterada'),
   });
 

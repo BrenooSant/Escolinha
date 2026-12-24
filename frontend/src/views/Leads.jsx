@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Alerta, Btn, Chips, Confirmar, Erro, Esqueleto, Field, Input, Panel, Select, Sheet, SheetFoot,
+  Alerta, Btn, Chips, Confirmar, Espera, Field, Input, Panel, Select, Sheet, SheetFoot,
   Tag, Textarea, Tile, Vazio, useToast,
 } from '../ui.jsx';
 import { PageHead } from '../Shell.jsx';
@@ -79,8 +79,7 @@ export default function Leads() {
 
   const aberto = (leads.data ?? []).find((l) => l.id === abertoId);
 
-  if (leads.isPending) return <Esqueleto linhas={6} />;
-  if (leads.isError) return <Erro erro={leads.error} aoTentar={leads.refetch} />;
+  if (leads.data === undefined) return <Espera de={leads} linhas={6} />;
 
   const paraHoje = [...numeros.aulasHoje, ...numeros.retornar.filter((l) => !numeros.aulasHoje.includes(l))];
 
@@ -294,7 +293,7 @@ function FichaLead({ lead, onFechar }) {
                 aria-pressed={lead.etapa === 'perdido'}
                 onClick={() => setPerdendo(true)}
                 className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition ${
-                  lead.etapa === 'perdido' ? 'border-bad bg-bad text-white' : 'border-line text-bad hover:bg-surface2'
+                  lead.etapa === 'perdido' ? 'border-bad bg-bad text-on-accent' : 'border-line text-bad hover:bg-surface2'
                 }`}
               >
                 Perdido
@@ -489,6 +488,7 @@ function FormLead({ aberto, lead, onFechar, onCriado }) {
   const salvar = useAcao(
     (dados) => (editando ? apiLeads.salvar(lead.id, dados) : apiLeads.criar(escolinhaId, dados)),
     {
+      silencioso: true,
       sucesso: (l) => {
         toast(editando ? 'Lead atualizado' : 'Lead cadastrado');
         if (editando) onFechar();

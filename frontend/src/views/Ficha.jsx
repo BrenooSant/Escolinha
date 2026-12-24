@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Alerta, Btn, Confirmar, Erro, Esqueleto, Field, Foto, Input, Sheet, SheetFoot, Tag, Vazio, useToast,
+  Alerta, Btn, Confirmar, Espera, Field, Foto, Input, Sheet, SheetFoot, Tag, Vazio, useToast,
 } from '../ui.jsx';
+import ConfirmarPagamento from './ConfirmarPagamento.jsx';
 import {
   useAcao, useAvaliacoes, useHistoricoAluno, useLiberacoesAluno, useMensalidadesDoAluno,
   useNotasFiscais, useResponsavel, useSituacaoFiscal,
@@ -77,6 +78,7 @@ export default function Ficha({ aluno, onFechar, onEditar, onCobrar }) {
   });
 
   const trocarFoto = useAcao(async (f) => apiFotos.enviar(escolinhaId, aluno.id, f), {
+    silencioso: true,
     sucesso: () => toast('Foto atualizada'),
   });
 
@@ -117,7 +119,7 @@ export default function Ficha({ aluno, onFechar, onEditar, onCobrar }) {
                 className="relative shrink-0 rounded-xl transition hover:opacity-80"
               >
                 <Foto src={foto} num={aluno.numero} nome={aluno.nome} tamanho="lg" />
-                <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border border-surface bg-accent text-[10px] text-white">
+                <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border border-surface bg-accent text-[10px] text-on-accent">
                   {enviandoFoto ? '…' : '📷'}
                 </span>
               </button>
@@ -261,9 +263,9 @@ function AbaFicha({ aluno, anos, situacao, onArquivar, onReativar, reativando, g
   return (
     <>
       <Secao>Últimos treinos</Secao>
-      {historico.isPending ? (
-        <div className="h-5 w-40 animate-pulse rounded bg-surface2" />
-      ) : historico.data?.length ? (
+      {historico.data === undefined ? (
+        <Espera de={historico} linhas={1} className="!p-0 mb-5" />
+      ) : historico.data.length ? (
         <>
           <div className="flex flex-wrap gap-1.5">
             {historico.data.map((t) => (
@@ -336,6 +338,7 @@ function DadosPessoais({ aluno, onExcluido }) {
   const [confirmacao, setConfirmacao] = useState('');
 
   const exportar = useAcao(() => apiAlunos.exportarTitular(aluno.id), {
+    silencioso: true,
     sucesso: (dados) => {
       const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -351,6 +354,7 @@ function DadosPessoais({ aluno, onExcluido }) {
   });
 
   const excluir = useAcao(() => apiAlunos.anonimizarTitular(aluno.id, confirmacao), {
+    silencioso: true,
     sucesso: (r) => {
       toast(r.atletas > 1 ? `Dados de ${r.atletas} atletas apagados` : 'Dados apagados');
       setExcluindo(false);
@@ -584,13 +588,17 @@ function AbaMensalidades({ aluno, onNovaAvulsa, onCancelar }) {
   const estornar = useAcao((id) => apiFinanceiro.estornarPagamento(id), {
     sucesso: () => toast('Pagamento estornado'),
   });
+  const [confirmando, setConfirmando] = useState(null);
   const recibo = async (m) => {
-    const { reciboPDF } = await import('../lib/pdf.js');
-    reciboPDF({ escolinha, aluno, mensalidade: m });
+    try {
+      const { reciboPDF } = await import('../lib/pdf.js');
+      reciboPDF({ escolinha, aluno, mensalidade: m });
+    } catch {
+      toast('Não deu para gerar o recibo. Confira a internet e tente de novo.', 5000);
+    }
   };
 
-  if (consulta.isPending) return <Esqueleto linhas={4} className="!p-0" />;
-  if (consulta.isError) return <Erro erro={consulta.error} aoTentar={consulta.refetch} />;
+  if (consulta.data === undefined) return <Espera de={consulta} linhas={4} className="!p-0" />;
 
   const botaoNova = aluno.ativo && (
     <Btn variante="ghost" className="mb-3 w-full !min-h-9 !text-xs sm:w-auto" onClick={onNovaAvulsa}>
@@ -670,7 +678,11 @@ function AbaMensalidades({ aluno, onNovaAvulsa, onCancelar }) {
                       <Btn
                         variante="ghost"
                         className="!min-h-9 !text-xs"
-                        onClick={() => baixar.mutate(m.id)}
+                        onClick={() =>
+                          m.avisado_em
+                            ? setConfirmando({ ...m, aluno_nome: aluno.nome })
+                            : baixar.mutate(m.id)
+                        }
                         carregando={baixar.isPending && baixar.variables === m.id}
                       >
                         Marcar como paga
@@ -682,6 +694,13 @@ function AbaMensalidades({ aluno, onNovaAvulsa, onCancelar }) {
             );
           })}
         </ul>
+      )}
+      {confirmando && (
+        <ConfirmarPagamento
+          key={confirmando.id}
+          mensalidade={confirmando}
+          onFechar={() => setConfirmando(null)}
+        />
       )}
     </>
   );
@@ -695,6 +714,7 @@ function NovaAvulsa({ aberto, aluno, onFechar }) {
   const [erro, setErro] = useState(null);
 
   const criar = useAcao((dados) => apiCobranca.criarAvulsa(escolinhaId, aluno.id, dados), {
+    silencioso: true,
     sucesso: () => { toast('Cobrança lançada — já aparece para o responsável'); onFechar(); },
   });
 
@@ -751,8 +771,7 @@ function AbaAvaliacoes({ aluno, onAvaliar }) {
     sucesso: () => { toast('Avaliação apagada'); setApagando(null); },
   });
 
-  if (consulta.isPending) return <Esqueleto linhas={3} className="!p-0" />;
-  if (consulta.isError) return <Erro erro={consulta.error} aoTentar={consulta.refetch} />;
+  if (consulta.data === undefined) return <Espera de={consulta} className="!p-0" />;
   if (!consulta.data.length) {
     return (
       <Vazio
@@ -860,6 +879,7 @@ function Secao({ children }) {
 /* Situação do contrato do atleta, com o PDF do aceite para quem assinou.
    Só o gestor chega aqui: o aceite tem o CPF do responsável. */
 function LinhaContrato({ aluno }) {
+  const toast = useToast();
   const { escolinha } = useSessao();
   const aceite = useQuery({
     queryKey: ['contrato-aceite', aluno.id],
@@ -870,8 +890,12 @@ function LinhaContrato({ aluno }) {
   if (!aceite.data && !escolinha?.exige_contrato) return null;
 
   const baixar = async () => {
-    const { contratoPDF } = await import('../lib/pdf.js');
-    contratoPDF({ escolinha, aceite: aceite.data });
+    try {
+      const { contratoPDF } = await import('../lib/pdf.js');
+      contratoPDF({ escolinha, aceite: aceite.data });
+    } catch {
+      toast('Não deu para gerar o PDF. Confira a internet e tente de novo.', 5000);
+    }
   };
 
   return (

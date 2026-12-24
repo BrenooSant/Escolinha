@@ -45,9 +45,9 @@ const recusar = (res, status, descricao) =>
   responder(res, status, { errors: [{ code: 'invalid', description: descricao }] });
 
 const servidor = createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, `http://${req.headers.host}`);
+  const { pathname, searchParams } = new URL(req.url, `http://${req.headers.host}`);
   const chave = req.headers.access_token ?? '';
-  const corpo = req.method === 'POST' ? await corpoDe(req) : {};
+  const corpo = ['POST', 'PUT'].includes(req.method) ? await corpoDe(req) : {};
 
   /* Espelho para os testes — fora da autenticação de propósito: é
      ferramenta de teste, não endpoint do Asaas. */
@@ -80,6 +80,33 @@ const servidor = createServer(async (req, res) => {
   if (pathname === '/webhooks' && req.method === 'POST') {
     const registro = { id: novoId('wh'), ...corpo };
     estado.webhooks.push(registro);
+    return responder(res, 200, registro);
+  }
+
+  if (pathname === '/webhooks' && req.method === 'GET') {
+    return responder(res, 200, { data: estado.webhooks });
+  }
+
+  const hook = pathname.match(/^\/webhooks\/([^/]+)$/);
+  if (hook && req.method === 'PUT') {
+    const registro = estado.webhooks.find((w) => w.id === hook[1]);
+    if (!registro) return recusar(res, 404, 'Webhook não encontrado.');
+    Object.assign(registro, corpo);
+    return responder(res, 200, registro);
+  }
+
+  if (pathname === '/payments' && req.method === 'GET') {
+    const ref = searchParams.get('externalReference');
+    return responder(res, 200, {
+      data: estado.cobrancas.filter((c) => !ref || c.externalReference === ref),
+    });
+  }
+
+  const pagamento = pathname.match(/^\/payments\/([^/]+)$/);
+  if (pagamento && ['GET', 'DELETE'].includes(req.method)) {
+    const registro = estado.cobrancas.find((c) => c.id === pagamento[1]);
+    if (!registro) return recusar(res, 404, 'Cobrança não encontrada.');
+    if (req.method === 'DELETE') registro.deleted = true;
     return responder(res, 200, registro);
   }
 

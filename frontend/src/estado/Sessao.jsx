@@ -27,7 +27,23 @@ export function ProvedorSessao({ children }) {
   const carga = useRef(0);
   const [semSinal, setSemSinal] = useState(false);
 
+  /* Enquanto o contexto não chegou, lista vazia não quer dizer "conta sem
+     escolinha": sem estes dois, o app piscava "crie a sua escolinha" no
+     login e ficava nela quando a consulta falhava. Releitura em segundo
+     plano (token renovado, aba que volta) não mexe neles, para não
+     desmontar a tela que a pessoa está preenchendo. */
+  const [carregandoContexto, setCarregandoContexto] = useState(false);
+  const [erroContexto, setErroContexto] = useState(null);
+  const carregado = useRef(false);
+  const temEscolinha = useRef(false);
+  // cadastro em andamento: a conta já existe, a escolinha ainda não
+  const [cadastrando, setCadastrando] = useState(false);
+
   const aplicar = useCallback((p, lista) => {
+    carregado.current = true;
+    temEscolinha.current = lista.length > 0;
+    setErroContexto(null);
+    setCarregandoContexto(false);
     setPerfil(p);
     setEscolinhas(lista);
 
@@ -44,8 +60,13 @@ export function ProvedorSessao({ children }) {
   /* Sem sinal, vale o que foi carregado na última vez com sinal, desde
      que seja da mesma pessoa. Sem isto o app abria no campo com lista
      de escolinhas vazia — e mandava o professor criar uma. */
-  const carregarContexto = useCallback(async (s) => {
+  const carregarContexto = useCallback(async (s, { pedido = false } = {}) => {
     const minha = ++carga.current;
+    const primeira = !carregado.current;
+    if (primeira) {
+      setErroContexto(null);
+      setCarregandoContexto(true);
+    }
     /* Sem rede nenhuma, nem tenta: cada pedido esperaria o Supabase
        desistir de renovar o token. Vai direto ao que ficou guardado. */
     const guardadoJa = !navigator.onLine && s?.user ? contextoGuardado(s.user.id) : null;
@@ -65,7 +86,11 @@ export function ProvedorSessao({ children }) {
     } catch (e) {
       if (minha !== carga.current) return;
       const guardado = s?.user && ehFalhaDeRede(e) ? contextoGuardado(s.user.id) : null;
-      if (!guardado) throw e;
+      if (!guardado) {
+        setCarregandoContexto(false);
+        if ((primeira || pedido) && !temEscolinha.current) setErroContexto(e);
+        throw e;
+      }
       setSemSinal(true);
       aplicar(guardado.perfil, guardado.escolinhas);
     }
@@ -108,6 +133,11 @@ export function ProvedorSessao({ children }) {
       if (s) {
         await carregarContexto(s).catch(() => {});
       } else {
+        carga.current++; // carga em voo não pode repovoar depois da saída
+        carregado.current = false;
+        temEscolinha.current = false;
+        setCarregandoContexto(false);
+        setErroContexto(null);
         setPerfil(null);
         setEscolinhas([]);
         setEscolinhaId(null);
@@ -144,10 +174,15 @@ export function ProvedorSessao({ children }) {
       gestor: escolinha?.papel === 'dono',
       trocarEscolinha,
       semSinal,
-      recarregar: () => carregarContexto(sessao),
+      carregandoContexto,
+      erroContexto,
+      cadastrando,
+      setCadastrando,
+      recarregar: () => carregarContexto(sessao, { pedido: true }),
       sair: () => apiAuth.sair(),
     }),
-    [carregando, sessao, perfil, escolinhas, escolinha, escolinhaId, trocarEscolinha, semSinal, carregarContexto]
+    [carregando, sessao, perfil, escolinhas, escolinha, escolinhaId, trocarEscolinha, semSinal, carregarContexto,
+      carregandoContexto, erroContexto, cadastrando]
   );
 
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;

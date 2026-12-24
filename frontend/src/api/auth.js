@@ -67,11 +67,16 @@ export async function cadastrar({ email, senha, nome, escolinha, cidade }) {
   const { data, error } = await supabase.auth.signUp({
     email,
     password: senha,
-    options: { data: { nome, escolinha_pendente: escolinha, cidade_pendente: cidade || null } },
+    options: {
+      data: escolinha ? { nome, escolinha_pendente: escolinha, cidade_pendente: cidade || null } : { nome },
+    },
   });
   if (error) falhar(error);
 
   if (!data.session) return { confirmarEmail: true };
+
+  // professor convidado: a conta não ganha escolinha própria
+  if (!escolinha) return { confirmarEmail: false, escolinhaId: null };
 
   const escolinhaId = await rpc('criar_escolinha', { p_nome: escolinha, p_cidade: cidade || null });
   return { confirmarEmail: false, escolinhaId };
@@ -81,6 +86,12 @@ export async function cadastrar({ email, senha, nome, escolinha, cidade }) {
    e-mail ligada e ainda não tem escolinha nenhuma. */
 export async function criarEscolinha({ nome, cidade }) {
   return rpc('criar_escolinha', { p_nome: nome, p_cidade: cidade || null });
+}
+
+/* Sessão a partir dos tokens que vieram no link do e-mail. */
+export async function entrarComTokens({ access_token, refresh_token }) {
+  const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+  if (error) falhar(error);
 }
 
 export async function sair() {

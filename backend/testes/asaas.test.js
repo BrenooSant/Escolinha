@@ -49,7 +49,7 @@ const estadoDoFalso = async () => (await fetch(`${ASAAS_FALSO}/__estado`)).json(
 const rodar = await noAr();
 
 describe.skipIf(!rodar)('pagamento pelo Asaas', () => {
-  let gestor, professor, idProfessor, esc, turma, resp, aluno, mensalidade, token, jwt;
+  let gestor, professor, idProfessor, esc, turma, resp, aluno, mensalidade, token, jwt, tokenWebhook;
 
   beforeAll(async () => {
     gestor = await entrar('dono');
@@ -108,7 +108,7 @@ describe.skipIf(!rodar)('pagamento pelo Asaas', () => {
         Authorization: `Bearer ${jwt}`,
       });
       expect(r.status).toBe(400);
-      const { data } = await gestor.from('asaas_conta').select('*').eq('escolinha_id', esc.id);
+      const { data } = await gestor.from('asaas_conta').select('escolinha_id').eq('escolinha_id', esc.id);
       expect(data).toEqual([]);
     });
 
@@ -119,16 +119,31 @@ describe.skipIf(!rodar)('pagamento pelo Asaas', () => {
       expect(r.status).toBe(200);
       expect((await r.json()).ambiente).toBe('sandbox');
 
-      const { data } = await gestor.from('asaas_conta').select('*').eq('escolinha_id', esc.id).single();
+      const { data } = await gestor
+        .from('asaas_conta').select('chave_final, conta_nome').eq('escolinha_id', esc.id).single();
       expect(data.chave_final).toBe(CHAVE.slice(-4));
       expect(data.conta_nome).toBe('Escolinha Teste');
-      expect(data.webhook_token).toHaveLength(48);
 
       const falso = await estadoDoFalso();
       const hook = falso.webhooks.at(-1);
-      expect(hook.authToken).toBe(data.webhook_token);
+      expect(hook.authToken).toHaveLength(48);
       expect(hook.events).toContain('PAYMENT_RECEIVED');
       expect(hook.url).toMatch(/asaas-webhook$/);
+      tokenWebhook = hook.authToken;
+    });
+
+    it('o gestor não lê o token do webhook (quem tem o token dá baixa pela escolinha)', async () => {
+      const { data, error } = await gestor.from('asaas_conta').select('webhook_token').eq('escolinha_id', esc.id);
+      expect(error || (data ?? []).length === 0).toBeTruthy();
+    });
+
+    it('chave errada na reconexão não derruba a que funcionava', async () => {
+      const r = await chamar('asaas-conectar', { escolinha_id: esc.id, api_key: '$aact_hmlg_recusada' }, {
+        Authorization: `Bearer ${jwt}`,
+      });
+      expect(r.status).toBe(400);
+      const { data } = await gestor.from('asaas_conta').select('chave_final').eq('escolinha_id', esc.id).single();
+      expect(data.chave_final).toBe(CHAVE.slice(-4));
     });
 
     it('nem o gestor lê a chave guardada', async () => {
@@ -194,6 +209,46 @@ describe.skipIf(!rodar)('pagamento pelo Asaas', () => {
       expect(data).toHaveLength(1);
     });
 
+    it('vencida sai com data de hoje e valor atualizado; o gestor apaga depois', async () => {
+      const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+      const dezDiasAtras = new Date(Date.parse(hoje) - 10 * 86400000).toISOString().slice(0, 10);
+
+      const r3 = await novoResponsavel(gestor, { escolinhaId: esc.id, nome: 'Atrasada', telefone: '(62) 90000-3333' });
+      const a3 = await novoAluno(gestor, {
+        escolinhaId: esc.id, turmaId: turma.id, nome: 'Filho Atrasado', numero: 33, responsavel_id: r3.id,
+      });
+      const { data: m3 } = await gestor
+        .from('mensalidades')
+        .insert({ escolinha_id: esc.id, aluno_id: a3.id, competencia: '2026-01-01', valor_centavos: 15000, vencimento: dezDiasAtras })
+        .select('id')
+        .single();
+      const t3 = (await gestor.rpc('token_responsavel', { p_responsavel: r3.id })).data;
+
+      const r = await chamar('asaas-cobranca', { token: t3, mensalidade_id: m3.id, cpf: '529.982.247-25' });
+      expect(r.status).toBe(200);
+      const criada = (await estadoDoFalso()).cobrancas.at(-1);
+      expect(criada.value).toBe(153.5); // 150 + 2% de multa + 10 dias de 1% ao mês
+      expect(criada.dueDate).toBe(hoje);
+      expect(criada.fine).toBeUndefined();
+      expect(criada.discount).toBeUndefined();
+
+      const comoGestor = { Authorization: `Bearer ${jwt}` };
+      const primeira = await chamar('asaas-cancelar', { mensalidade_id: m3.id }, comoGestor);
+      expect((await primeira.json()).cancelada).toBe(true);
+      expect((await estadoDoFalso()).cobrancas.at(-1).deleted).toBe(true);
+
+      const segunda = await chamar('asaas-cancelar', { mensalidade_id: m3.id }, comoGestor);
+      expect((await segunda.json()).motivo).toBe('ja_cancelada');
+    });
+
+    it('o professor não cancela cobrança', async () => {
+      const jwtProf = (await professor.auth.getSession()).data.session.access_token;
+      const r = await chamar('asaas-cancelar', { mensalidade_id: mensalidade.id }, {
+        Authorization: `Bearer ${jwtProf}`,
+      });
+      expect(r.status).toBe(403);
+    });
+
     it('um link num laço para na 11ª tentativa da hora', async () => {
       const r2 = await novoResponsavel(gestor, { escolinhaId: esc.id, nome: 'Laço', telefone: '(62) 90000-2222' });
       const a2 = await novoAluno(gestor, {
@@ -225,7 +280,6 @@ describe.skipIf(!rodar)('pagamento pelo Asaas', () => {
 
   describe('webhook: a baixa sozinha', () => {
     const evento = async (tipo, extra = {}, cabecalhos) => {
-      const { data: conta } = await gestor.from('asaas_conta').select('webhook_token').eq('escolinha_id', esc.id).single();
       const { data: cob } = await gestor.from('asaas_cobrancas').select('asaas_id').eq('mensalidade_id', mensalidade.id).single();
       return chamar(
         'asaas-webhook',
@@ -237,7 +291,7 @@ describe.skipIf(!rodar)('pagamento pelo Asaas', () => {
             billingType: 'PIX', paymentDate: new Date().toISOString().slice(0, 10), ...extra.payment,
           },
         },
-        cabecalhos ?? { 'asaas-access-token': conta.webhook_token }
+        cabecalhos ?? { 'asaas-access-token': tokenWebhook }
       );
     };
 
@@ -290,8 +344,7 @@ describe.skipIf(!rodar)('pagamento pelo Asaas', () => {
           Authorization: `Bearer ${jwt}`,
         });
         if (r.status !== 200) throw new Error('conectar a intrusa: ' + r.status);
-        tokenIntrusa = (await gestor.from('asaas_conta').select('webhook_token').eq('escolinha_id', intrusa.id).single())
-          .data.webhook_token;
+        tokenIntrusa = (await estadoDoFalso()).webhooks.at(-1).authToken;
       });
 
       afterAll(async () => { await apagarEscolinha(gestor, intrusa?.id); });

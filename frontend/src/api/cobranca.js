@@ -70,7 +70,30 @@ export async function criarAvulsa(escolinhaId, alunoId, { descricao, valor_centa
 }
 
 export async function cancelar(mensalidadeId) {
-  return exec(
+  const cancelada = await exec(
     supabase.from('mensalidades').update({ status: 'cancelada' }).eq('id', mensalidadeId).select('id').single()
   );
+  cancelarNoAsaas(mensalidadeId);
+  return cancelada;
+}
+
+/* Depois de baixa manual ou cancelamento, a cobrança aberta no Asaas
+   precisa morrer, senão o responsável ainda paga por ela. É tentativa:
+   quem chama não espera, e falha só vai para o console. */
+export async function cancelarNoAsaas(mensalidadeId) {
+  try {
+    const m = await exec(
+      supabase.from('mensalidades').select('escolinha_id').eq('id', mensalidadeId).single()
+    );
+    const conta = await exec(
+      supabase.from('asaas_conta').select('escolinha_id').eq('escolinha_id', m.escolinha_id).maybeSingle()
+    );
+    if (!conta) return;
+    const { error } = await supabase.functions.invoke('asaas-cancelar', {
+      body: { mensalidade_id: mensalidadeId },
+    });
+    if (error) throw error;
+  } catch (e) {
+    console.warn('Não deu para cancelar a cobrança no Asaas:', e);
+  }
 }

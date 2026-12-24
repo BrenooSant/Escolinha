@@ -9,9 +9,11 @@ import { Crest } from './Login.jsx';
    login sem escolinha nenhuma. Só aparece quando a lista está vazia. */
 export default function PrimeiraEscolinha() {
   const toast = useToast();
-  const { recarregar, sair, escolinhas } = useSessao();
+  const { recarregar, sair, escolinhas, sessao } = useSessao();
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState(null);
+  // o que a pessoa já digitou no cadastro, antes de confirmar o e-mail
+  const pendente = sessao?.user?.user_metadata ?? {};
 
   const enviar = async (e) => {
     e.preventDefault();
@@ -51,10 +53,17 @@ export default function PrimeiraEscolinha() {
 
           <form onSubmit={enviar} className="space-y-3.5">
             <Field label="Nome da escolinha">
-              <Input name="nome" required minLength={2} placeholder="Craque do Amanhã" autoFocus />
+              <Input
+                name="nome"
+                required
+                minLength={2}
+                placeholder="Craque do Amanhã"
+                defaultValue={pendente.escolinha_pendente ?? ''}
+                autoFocus
+              />
             </Field>
             <Field label="Cidade">
-              <Input name="cidade" placeholder="Goiânia, GO" />
+              <Input name="cidade" placeholder="Goiânia, GO" defaultValue={pendente.cidade_pendente ?? ''} />
             </Field>
             <Alerta>{erro}</Alerta>
             <Btn type="submit" className="w-full" carregando={enviando}>Criar escolinha</Btn>

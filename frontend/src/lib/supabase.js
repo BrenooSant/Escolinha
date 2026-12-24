@@ -12,8 +12,8 @@ export const supabase = configurado
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        // o app roda em hash router (GitHub Pages), então o Supabase
-        // não deve tentar reescrever a URL depois do login
+        // o app roda em hash router, então o Supabase não deve mexer na
+        // URL sozinho; os links de e-mail são tratados em linkDoEmail.js
         detectSessionInUrl: false,
       },
     })

@@ -49,10 +49,15 @@ describe.skipIf(!configurado)('financeiro', () => {
     expect(lanc[0]).toMatchObject({ tipo: 'entrada', valor_centavos: 13000 });
   });
 
-  it('registrar o pagamento duas vezes não duplica a entrada', async () => {
-    await sb.rpc('registrar_pagamento', { p_mensalidade: mensalidade.id, p_metodo: 'dinheiro' });
+  it('registrar o pagamento duas vezes é recusado e não mexe na entrada', async () => {
+    const { error } = await sb.rpc('registrar_pagamento', { p_mensalidade: mensalidade.id, p_metodo: 'dinheiro' });
+    expect(error?.code).toBe('22023');
+    expect(error?.message ?? '').toMatch(/já foi paga/);
+
     const { data } = await sb.from('lancamentos').select('*').eq('mensalidade_id', mensalidade.id);
     expect(data).toHaveLength(1);
+    const { data: m } = await sb.from('mensalidades').select('metodo').eq('id', mensalidade.id).single();
+    expect(m.metodo).toBe('pix');
   });
 
   it('o estorno apaga o lançamento e reabre a mensalidade', async () => {

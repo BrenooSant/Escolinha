@@ -293,8 +293,37 @@ variables**, cadastre:
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 
-Isso não é opcional e falha calado: sem as chaves o build **passa**, e o
-site sobe mostrando a tela "Sem configuração" para todo mundo.
+Isso não é opcional: sem elas o build na Netlify **falha**. Fora da
+Netlify o build passa, e o site mostraria a tela "Sem configuração".
+
+### Ordem de uma publicação
+
+Sempre a partir da `main`, e o banco antes do site. O merge dispara o deploy
+da Netlify na hora, então o que o front novo usa já precisa estar no ar:
+
+1. `npm run db:push` — com a `main` atualizada e as migrations nela;
+2. `npm run funcoes:deploy` — publica as Edge Functions;
+3. merge — a Netlify publica o front.
+
+Quando a migration ou a função nova ainda está só no PR, são dois merges:
+primeiro o do backend (compatível com o front que está no ar), depois
+`db:push` e `funcoes:deploy` da `main`, e por último o do front.
+
+O `funcoes:deploy` usa o projeto ligado pelo `supabase link` e publica:
+
+| Função | Para quê |
+|---|---|
+| `asaas-conectar` | valida a chave da escolinha e registra o webhook |
+| `asaas-cobranca` | gera a cobrança do link do responsável |
+| `asaas-cancelar` | cancela a cobrança no Asaas |
+| `asaas-webhook` | recebe o evento e dá baixa |
+| `nf-configurar` | configura a emissão de NFS-e |
+| `nf-emitir` | emite a nota da mensalidade paga |
+
+Nenhuma precisa de secret cadastrado à mão: `SUPABASE_URL` e as chaves são
+injetadas pelo Supabase, e as URLs do Asaas têm padrão no código.
+`ASAAS_URL_SANDBOX` e `ASAAS_URL_PRODUCAO` são só para o Asaas de mentira —
+não os cadastre em produção.
 
 E no painel do Supabase (**Authentication → URL Configuration**), inclua o
 endereço da Netlify nas *Redirect URLs* — sem isso a recuperação de senha

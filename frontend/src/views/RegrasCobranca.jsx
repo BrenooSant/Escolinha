@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alerta, Btn, Confirmar, Esqueleto, Field, Input, Panel, Select, Tag, useToast } from '../ui.jsx';
+import { Alerta, Btn, Confirmar, Espera, Field, Input, Panel, Select, Tag, useToast } from '../ui.jsx';
 import { useAcao, useConfigCobranca, usePlanos } from '../hooks/dados.js';
 import { useSessao } from '../estado/Sessao.jsx';
 import * as apiCobranca from '../api/cobranca.js';
@@ -45,11 +45,12 @@ function Regras() {
   }, [config.data]);
 
   const salvar = useAcao((dados) => apiCobranca.salvarConfig(escolinhaId, dados), {
+    silencioso: true,
     sucesso: () => toast('Regras de cobrança salvas — valem para as próximas cobranças'),
   });
 
-  if (config.isPending || !form) {
-    return <Panel titulo="Regras de cobrança"><Esqueleto linhas={4} /></Panel>;
+  if (!form) {
+    return <Panel titulo="Regras de cobrança"><Espera de={config} linhas={4} /></Panel>;
   }
 
   const set = (campo) => (e) => setForm((f) => ({ ...f, [campo]: e.target.value }));
@@ -153,6 +154,7 @@ function Planos() {
   const [apagando, setApagando] = useState(null);
 
   const salvar = useAcao((dados) => apiCobranca.salvarPlano(escolinhaId, dados), {
+    silencioso: true,
     sucesso: (p) => toast(`Plano ${p.nome} ${p.ativo ? 'disponível' : 'desativado'}`),
   });
   const apagar = useAcao(() => apiCobranca.apagarPlano(apagando.id), {
@@ -172,17 +174,17 @@ function Planos() {
 
   return (
     <>
-      <Panel titulo="Planos" extra={<Tag>{planos.data?.length ?? 0}</Tag>}>
+      <Panel titulo="Planos" extra={<Tag>{planos.data?.length ?? '—'}</Tag>}>
         <p className="border-b border-line px-4 py-2.5 text-xs text-ink3">
           Sem plano, o atleta paga mês a mês. O plano cobra o período de uma vez, com o desconto dele —
           escolha na ficha de cada atleta.
         </p>
 
-        {planos.isPending ? (
-          <Esqueleto linhas={2} />
+        {planos.data === undefined ? (
+          <Espera de={planos} linhas={2} />
         ) : (
           <ul>
-            {(planos.data ?? []).map((p) => (
+            {planos.data.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3 last:border-b-0">
                 <div className="min-w-0 flex-1">
                   <b className="block text-[13px] font-semibold">{p.nome}</b>
@@ -195,13 +197,15 @@ function Planos() {
                 <Btn
                   variante="ghost"
                   className="!min-h-9 !px-3 !text-xs"
-                  onClick={() => salvar.mutate({ id: p.id, ativo: !p.ativo })}
+                  onClick={() =>
+                    salvar.mutate({ id: p.id, ativo: !p.ativo }, { onError: (e) => toast(e.message, 5000) })
+                  }
                 >
                   {p.ativo ? 'Desativar' : 'Reativar'}
                 </Btn>
                 <button
                   onClick={() => setApagando(p)}
-                  className="px-1 text-ink3 transition hover:text-bad"
+                  className="grid size-11 shrink-0 place-items-center text-ink3 transition hover:text-bad"
                   aria-label={`Apagar ${p.nome}`}
                 >
                   ✕

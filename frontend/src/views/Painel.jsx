@@ -1,12 +1,60 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Barra, Btn, Erro, Esqueleto, Jersey, Panel, Tag, Tile, Vazio, useToast } from '../ui.jsx';
+import { Barra, Btn, Espera, Jersey, Panel, Tag, Tile, Vazio, useToast } from '../ui.jsx';
+import LinkMatricula from './LinkMatricula.jsx';
 import { PageHead } from '../Shell.jsx';
 import { usePainel, useTurmas } from '../hooks/dados.js';
 import { useSessao } from '../estado/Sessao.jsx';
 import { brlCurto, corFreq, dataCurta, diaDaSemana, hora, mesExtenso } from '../lib/format.js';
 import * as apiAlunos from '../api/alunos.js';
 import * as apiFinanceiro from '../api/financeiro.js';
+
+function Passo({ n, feito = false, titulo, children }) {
+  return (
+    <li className="flex gap-3 border-b border-line px-4 py-4 last:border-b-0">
+      <span
+        className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ${
+          feito ? 'bg-okbg text-ok' : 'bg-accentsoft text-accentink'
+        }`}
+        aria-label={feito ? 'feito' : `passo ${n}`}
+      >
+        {feito ? '✓' : n}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="mb-2.5 text-[13px] font-semibold">{titulo}</p>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+/* Escolinha recém-criada: uma parede de zeros não ensina nada. As turmas
+   já nascem prontas, então o primeiro passo é conferir, não criar. */
+function PrimeirosPassos({ temPix, navegar }) {
+  return (
+    <Panel titulo="Primeiros passos">
+      <ol>
+        <Passo
+          n={1}
+          titulo="Confira turmas, horários e mensalidades — os valores atuais são exemplos e aparecem no link de matrícula"
+        >
+          <Btn variante="ghost" onClick={() => navegar('/ajustes', { state: { secao: 'turmas' } })}>
+            Conferir turmas
+          </Btn>
+        </Passo>
+        <Passo n={2} feito={temPix} titulo="Cadastre sua chave Pix">
+          <Btn variante="ghost" onClick={() => navegar('/ajustes')}>
+            {temPix ? 'Rever em Ajustes' : 'Cadastrar chave Pix'}
+          </Btn>
+        </Passo>
+        <Passo n={3} titulo="Matricule um atleta ou mande o link aos pais">
+          <Btn onClick={() => navegar('/alunos?novo=1')} className="mb-3">Matricular atleta</Btn>
+          <LinkMatricula compacto />
+        </Passo>
+      </ol>
+    </Panel>
+  );
+}
 
 /* O painel responde a uma pergunta só: o que precisa de mim agora?
    Daí a ordem — pendências, depois números, depois a semana. E cada coisa
@@ -21,8 +69,7 @@ export default function Painel() {
   const turmas = useTurmas();
   const [gerando, setGerando] = useState(false);
 
-  if (painel.isPending) return <Esqueleto linhas={6} />;
-  if (painel.isError) return <Erro erro={painel.error} aoTentar={painel.refetch} />;
+  if (painel.data === undefined) return <Espera de={painel} linhas={6} />;
 
   const r = painel.data;
 
@@ -60,24 +107,17 @@ export default function Painel() {
     return (
       <>
         <PageHead titulo="Painel" sub={sub} />
-        <Panel>
-          <Vazio
-            icone="⚽"
-            titulo="Sua escolinha está pronta"
-            texto={
-              gestor
-                ? 'Matricule o primeiro atleta para começar a fazer chamada, cobrar mensalidade e acompanhar a frequência.'
-                : 'Assim que o gestor matricular os atletas, eles aparecem aqui e na chamada.'
-            }
-          >
-            {gestor && (
-              <>
-                <Btn onClick={() => navegar('/alunos?novo=1')}>Matricular atleta</Btn>
-                <Btn variante="ghost" onClick={() => navegar('/ajustes')}>Criar turmas</Btn>
-              </>
-            )}
-          </Vazio>
-        </Panel>
+        {gestor ? (
+          <PrimeirosPassos temPix={Boolean(escolinha?.chave_pix)} navegar={navegar} />
+        ) : (
+          <Panel>
+            <Vazio
+              icone="⚽"
+              titulo="Sua escolinha está pronta"
+              texto="Assim que o gestor matricular os atletas, eles aparecem aqui e na chamada."
+            />
+          </Panel>
+        )}
       </>
     );
   }
@@ -268,10 +308,10 @@ export default function Painel() {
           )}
         </Panel>
 
-        <Panel titulo="Frequência por turma" extra={<Tag>{turmas.data?.length ?? 0} turmas</Tag>} corpo>
-          {turmas.isPending ? (
-            <Esqueleto linhas={4} className="!p-0" />
-          ) : turmas.data?.length ? (
+        <Panel titulo="Frequência por turma" extra={<Tag>{turmas.data?.length ?? '—'} turmas</Tag>} corpo>
+          {turmas.data === undefined ? (
+            <Espera de={turmas} linhas={4} className="!p-0" />
+          ) : turmas.data.length ? (
             <div className="space-y-4">
               {turmas.data.map((t) => (
                 <div key={t.id}>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Alerta, Barra, Btn, Erro, Esqueleto, Field, Foto, Panel, Select, Sheet, SheetFoot, Tag,
+  Alerta, Barra, Btn, Espera, Field, Foto, Panel, Select, Sheet, SheetFoot, Tag,
   Textarea, Vazio, useToast,
 } from '../ui.jsx';
 import { PageHead } from '../Shell.jsx';
@@ -21,9 +21,9 @@ import { corFreq, dataCurta, diaDaSemana, hojeISO, hora, paraISO, primeiroNome }
    a marcação em andamento; a fila, a chamada salva sem sinal. */
 const BORDA = { P: 'border-l-ok', F: 'border-l-bad', J: 'border-l-warn', '': 'border-l-line' };
 const ATIVO = {
-  P: 'bg-ok text-white border-ok',
-  F: 'bg-bad text-white border-bad',
-  J: 'bg-warn text-white border-warn',
+  P: 'bg-ok text-on-accent border-ok',
+  F: 'bg-bad text-on-accent border-bad',
+  J: 'bg-warn text-on-accent border-warn',
 };
 
 export default function Chamada() {
@@ -124,10 +124,8 @@ function EscolherTreino() {
             texto="Os treinos ainda não foram carregados neste celular. Abra o app uma vez com sinal antes de ir para o campo."
           />
         </Panel>
-      ) : agenda.isPending ? (
-        <Esqueleto linhas={5} />
-      ) : agenda.isError ? (
-        <Erro erro={agenda.error} aoTentar={agenda.refetch} />
+      ) : agenda.data === undefined ? (
+        <Espera de={agenda} linhas={5} />
       ) : !pendentes.length && !futuros.length && !feitos.length ? (
         <Panel>
           <Vazio
@@ -220,6 +218,9 @@ function Marcacao({ treinoId }) {
   }, [sujo]);
 
   const salvar = useAcao(() => apiChamada.salvar(treinoId, marcas, motivos), {
+    // o erro aparece no Alerta, e sem sinal a chamada vai para a fila
+    silencioso: true,
+    semConferirRede: true,
     sucesso: () => {
       apagarRascunho(treinoId);
       tirarDaFila(treinoId);
@@ -287,7 +288,8 @@ function Marcacao({ treinoId }) {
     };
   }, [elenco, marcas]);
 
-  if (consulta.isPending && consulta.fetchStatus === 'paused') {
+  /* Com dado em mãos, refetch que falha não tira a chamada da tela. */
+  if (!consulta.data && consulta.fetchStatus === 'paused') {
     return (
       <Panel>
         <Vazio
@@ -300,8 +302,7 @@ function Marcacao({ treinoId }) {
       </Panel>
     );
   }
-  if (consulta.isPending) return <Esqueleto linhas={8} />;
-  if (consulta.isError) return <Erro erro={consulta.error} aoTentar={consulta.refetch} />;
+  if (!consulta.data) return <Espera de={consulta} linhas={8} />;
 
   const total = elenco.length || 1;
 
@@ -521,8 +522,8 @@ function Marcacao({ treinoId }) {
       />
 
       <Panel className="mt-4" titulo="Últimas chamadas desta turma" extra={<Tag>{treino.turma_nome}</Tag>}>
-        {historico.isPending ? (
-          <Esqueleto linhas={1} />
+        {historico.data === undefined ? (
+          <Espera de={historico} linhas={1} />
         ) : (
           <div className="no-bar flex gap-2.5 overflow-x-auto p-4">
             {(historico.data ?? [])
@@ -619,7 +620,7 @@ function Atleta({ a, travado, marca, motivo, onMarcar, onMotivo }) {
             >
               <i
                 className={`grid size-4 place-items-center rounded-full border-[1.5px] border-current text-[9px] not-italic ${
-                  marca === v ? 'bg-white/20' : 'opacity-55'
+                  marca === v ? 'bg-on-accent/20' : 'opacity-55'
                 }`}
               >
                 {preso ? '🔒' : ICONE_MARCA[v]}
@@ -656,7 +657,7 @@ function LiberarAtleta({ aluno, treinoId, onFechar, aoLiberar }) {
   const [motivo, setMotivo] = useState('');
   const [erro, setErro] = useState(null);
 
-  const liberar = useAcao((texto) => apiChamada.liberar(treinoId, aluno.id, texto));
+  const liberar = useAcao((texto) => apiChamada.liberar(treinoId, aluno.id, texto), { silencioso: true });
 
   /* Cada atleta abre a folha limpa — senão o motivo do anterior fica. */
   useEffect(() => {
