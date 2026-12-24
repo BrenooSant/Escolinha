@@ -1,11 +1,38 @@
 # Escolinha Craque do Amanhã
 
+[![Testes](https://github.com/BrenooSant/Escolinha/actions/workflows/testes.yml/badge.svg)](https://github.com/BrenooSant/Escolinha/actions/workflows/testes.yml)
+
 Sistema de gestão para escolinha de futebol: matrícula, chamada do treino,
 agenda, mensalidades e cobrança dos responsáveis. Multi-tenant — cada
 professor cria a própria escolinha, e cada uma tem um **link público de
 matrícula** para os pais preencherem a ficha do filho.
 
-Publicado na **Netlify**.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/painel-escuro.png">
+  <img src="docs/imagens/painel-claro.png" alt="Painel com pendências do dia, números do mês, próximos treinos e frequência por turma">
+</picture>
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/imagens/celular-painel.png" alt="Painel no celular"></td>
+    <td width="33%"><img src="docs/imagens/celular-chamada.png" alt="Chamada do treino no celular, com aviso de pagamento em atraso"></td>
+    <td width="33%"><img src="docs/imagens/celular-cobrancas.png" alt="Cobranças vencidas no celular, com botões de lembrete e baixa"></td>
+  </tr>
+</table>
+
+<sub>Capturas feitas com os dados de demonstração do seed.</sub>
+
+## Por onde começar a ler o código
+
+| Assunto | Onde está |
+|---|---|
+| Isolamento entre escolinhas, com Row Level Security | [`…_rls.sql`](backend/supabase/migrations/20260905090100_rls.sql) e [`isolamento.test.js`](backend/testes/isolamento.test.js) |
+| Desconto, multa, juros e planos calculados no banco | [`…_regras_cobranca.sql`](backend/supabase/migrations/20260919100000_regras_cobranca.sql) e [`regras.test.js`](backend/testes/regras.test.js) |
+| Webhook de pagamento que não dá baixa duas vezes | [`asaas-webhook/index.ts`](backend/supabase/functions/asaas-webhook/index.ts) |
+| Chamada sem internet, com fila de envio | [`offline.js`](frontend/src/lib/offline.js) |
+| Direitos do titular de dados (LGPD) | [`…_lgpd_titular.sql`](backend/supabase/migrations/20261222100000_lgpd_titular.sql) e [`lgpd.test.js`](backend/testes/lgpd.test.js) |
+
+## Estrutura
 
 ```
 frontend/   React 19 + Vite + Tailwind 4 — só interface
@@ -206,7 +233,7 @@ npm run test:unidade  # rápido, sem rede — roda em qualquer lugar
 npm run test:banco    # integração: fala com o Supabase de verdade
 ```
 
-**349 testes.** Os de unidade cobrem as funções puras de formatação e
+**374 testes.** Os de unidade cobrem as funções puras de formatação e
 montam telas num DOM — as públicas e as que têm lógica própria no
 navegador — para pegar o que o build não pega: import faltando,
 componente indefinido, quebra na primeira pintura.
